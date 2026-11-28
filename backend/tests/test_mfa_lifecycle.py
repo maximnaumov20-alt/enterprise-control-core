@@ -370,7 +370,6 @@ def test_expired_mfa_challenge_cannot_issue_a_session(client: TestClient):
         assert challenge is not None
         challenge.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         session.commit()
-        sessions_before = session.scalar(select(main.AuthSession).count()) if False else None
 
     expired = client.post(
         "/api/v1/auth/mfa/challenge/verify",
