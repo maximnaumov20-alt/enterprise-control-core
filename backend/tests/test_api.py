@@ -3181,7 +3181,7 @@ def test_bulk_asset_update_audit_failure_rolls_back_all_assets(
 
 
 
-def test_logout_revokes_only_the_current_persisted_session(client: TestClient) -> None:
+def test_logout_revokes_current_session_and_keeps_new_login_available(client: TestClient) -> None:
     initial_sessions = client.get("/api/v1/auth/sessions").json()
     assert len(initial_sessions) == 1
     initial_session_id = initial_sessions[0]["id"]
