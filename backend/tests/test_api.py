@@ -3181,10 +3181,14 @@ def test_bulk_asset_update_audit_failure_rolls_back_all_assets(
 
 
 
-def test_logout_revokes_all_access_tokens_for_current_user(client: TestClient) -> None:
+def test_logout_revokes_only_the_current_persisted_session(client: TestClient) -> None:
+    initial_sessions = client.get("/api/v1/auth/sessions").json()
+    assert len(initial_sessions) == 1
+    initial_session_id = initial_sessions[0]["id"]
+
     response = client.post("/api/v1/auth/logout")
     assert response.status_code == 200
-    assert response.json() == {"status": "logged_out", "revoked_sessions": "all"}
+    assert response.json() == {"status": "logged_out", "revoked_sessions": "current"}
     assert client.get("/api/v1/auth/me").status_code == 401
 
     login = client.post(
@@ -3192,12 +3196,30 @@ def test_logout_revokes_all_access_tokens_for_current_user(client: TestClient) -
         data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
     )
     assert login.status_code == 200
-    client.headers.update({"Authorization": f"Bearer {login.json()['access_token']}"})
+    token = login.json()["access_token"]
+    claims = main.jwt.decode(
+        token,
+        main.SECRET_KEY,
+        algorithms=["HS256"],
+        issuer="ecc-api",
+        audience="ecc-client",
+    )
+    client.headers.update({"Authorization": f"Bearer {token}"})
     assert client.get("/api/v1/auth/me").status_code == 200
+
+    sessions = client.get("/api/v1/auth/sessions")
+    assert sessions.status_code == 200
+    sessions_by_id = {item["id"]: item for item in sessions.json()}
+    assert len(sessions_by_id) == 2
+    assert sessions_by_id[initial_session_id]["revoked_at"] is not None
+    assert sessions_by_id[claims["sid"]]["revoked_at"] is None
 
     events = client.get("/api/v1/audit-events")
     assert events.status_code == 200
-    logout_events = [event for event in events.json() if event["action"] == "user.logged_out"]
+    logout_events = [
+        event for event in events.json()
+        if event["action"] == "auth_session.logged_out"
+    ]
     assert len(logout_events) == 1
     assert logout_events[0]["details"] == {}
 
@@ -3206,7 +3228,7 @@ def test_logout_audit_failure_rolls_back_token_revocation(
     client: TestClient, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fail_logout_audit(session, user, action, entity_type, entity_id, details=None):
-        if action == "user.logged_out":
+        if action == "auth_session.logged_out":
             raise IntegrityError("audit insert", {}, Exception("simulated integrity conflict"))
         raise AssertionError(f"Unexpected audit action: {action}")
 
@@ -3215,21 +3237,35 @@ def test_logout_audit_failure_rolls_back_token_revocation(
     assert response.status_code == 409
     assert response.json()["detail"] == "Logout conflicts with current account records"
     assert client.get("/api/v1/auth/me").status_code == 200
+    sessions = client.get("/api/v1/auth/sessions")
+    assert sessions.status_code == 200
+    assert len(sessions.json()) == 1
+    assert sessions.json()[0]["revoked_at"] is None
 
 
 def test_login_creates_persisted_session_and_current_session_can_be_revoked(client: TestClient) -> None:
+    initial_sessions = client.get("/api/v1/auth/sessions").json()
+    assert len(initial_sessions) == 1
+
     login = client.post(
         "/api/v1/auth/token",
         data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
     )
     assert login.status_code == 200
     token = login.json()["access_token"]
+    claims = main.jwt.decode(
+        token,
+        main.SECRET_KEY,
+        algorithms=["HS256"],
+        issuer="ecc-api",
+        audience="ecc-client",
+    )
     client.headers.update({"Authorization": f"Bearer {token}"})
 
     sessions = client.get("/api/v1/auth/sessions")
     assert sessions.status_code == 200
-    assert len(sessions.json()) == 1
-    auth_session = sessions.json()[0]
+    assert len(sessions.json()) == len(initial_sessions) + 1
+    auth_session = next(item for item in sessions.json() if item["id"] == claims["sid"])
     assert auth_session["revoked_at"] is None
     assert auth_session["expires_at"]
 
@@ -3238,8 +3274,16 @@ def test_login_creates_persisted_session_and_current_session_can_be_revoked(clie
     assert revoked.json() == {"status": "revoked"}
     assert client.get("/api/v1/auth/me").status_code == 401
 
+    use_role(client, "admin")
+    remaining_sessions = client.get("/api/v1/auth/sessions").json()
+    revoked_session = next(item for item in remaining_sessions if item["id"] == claims["sid"])
+    assert revoked_session["revoked_at"] is not None
+
 
 def test_logout_revokes_only_the_current_persisted_session(client: TestClient) -> None:
+    initial_sessions = client.get("/api/v1/auth/sessions").json()
+    assert len(initial_sessions) == 1
+
     first = client.post(
         "/api/v1/auth/token",
         data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
@@ -3248,15 +3292,27 @@ def test_logout_revokes_only_the_current_persisted_session(client: TestClient) -
         "/api/v1/auth/token",
         data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
     ).json()["access_token"]
+    first_claims = main.jwt.decode(
+        first, main.SECRET_KEY, algorithms=["HS256"],
+        issuer="ecc-api", audience="ecc-client",
+    )
+    second_claims = main.jwt.decode(
+        second, main.SECRET_KEY, algorithms=["HS256"],
+        issuer="ecc-api", audience="ecc-client",
+    )
 
     client.headers.update({"Authorization": f"Bearer {first}"})
     sessions = client.get("/api/v1/auth/sessions").json()
-    assert len(sessions) == 2
+    assert len(sessions) == len(initial_sessions) + 2
     assert client.post("/api/v1/auth/logout").status_code == 200
     assert client.get("/api/v1/auth/me").status_code == 401
 
     client.headers.update({"Authorization": f"Bearer {second}"})
     assert client.get("/api/v1/auth/me").status_code == 200
+    sessions_after_logout = client.get("/api/v1/auth/sessions").json()
+    sessions_by_id = {item["id"]: item for item in sessions_after_logout}
+    assert sessions_by_id[first_claims["sid"]]["revoked_at"] is not None
+    assert sessions_by_id[second_claims["sid"]]["revoked_at"] is None
 
 
 def test_session_revocation_is_scoped_to_authenticated_user_and_tenant(client: TestClient) -> None:
