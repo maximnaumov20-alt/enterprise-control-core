@@ -76,3 +76,17 @@
   .mfa-regenerate-form { grid-template-columns: 1fr; }
   .mfa-recovery-grid { grid-template-columns: 1fr 1fr; }
 }
+
+.mfa-regenerate-form .danger {
+  min-height: 40px;
+  border: 1px solid #e8c7c5;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #fff5f4;
+  color: #a7443e;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mfa-regenerate-form .danger:disabled { opacity: .6; cursor: wait; }
