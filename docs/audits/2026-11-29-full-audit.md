@@ -430,7 +430,7 @@ The initial audit inventory reported 24 open pull requests. The follow-up cleanu
 ### Current inventory and limits
 - Open PR count is now 15, down from the initial 24 in this audit snapshot. This includes the five consolidated dependency PRs #155–#159 and the core security/recovery/governance PRs.
 - The remaining standalone TypeScript 7 major upgrade (#22) is intentionally not combined with other major upgrades; it needs separate compatibility review.
-- The repository currently has 154 branches. No branch was deleted: the available GitHub integration exposes no branch-deletion operation, and deleting branches without a verified ancestry/PR-dependency review would risk losing unique work.
+- The repository currently has 142 branches. No historical branch was manually deleted. Superseded Dependabot head refs are no longer present in the branch listing after their PRs were closed. The current integration has no direct branch-deletion operation, so remaining historical branches require ancestry and PR-dependency review.
 - Review records for the active core and consolidation PRs still show no independent submitted approval. The active `Protect main` ruleset remains the final integration gate.
 
 This update does not imply that any PR has been merged. All changes remain on review branches; `main` is unchanged.
