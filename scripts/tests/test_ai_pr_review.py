@@ -14,7 +14,7 @@ from scripts.ai_pr_review import find_existing_comment, redact
 
 class RedactionTests(unittest.TestCase):
     def test_redacts_private_key_block(self):
-        value = "before\n-----BEGIN PRIVATE KEY-----\nsecret-material\n-----END PRIVATE KEY-----\nafter"
+        value = "before\\n-----BEGIN PRIVATE KEY-----\\nsecret-material\\n-----END PRIVATE KEY-----\\nafter"
         result = redact(value)
         self.assertIn("[REDACTED PRIVATE KEY]", result)
         self.assertNotIn("secret-material", result)
@@ -30,7 +30,7 @@ class RedactionTests(unittest.TestCase):
             "sk-" + "i" * 30,
             "AKIA" + "J" * 16,
         )
-        result = redact("\n".join(values))
+        result = redact("\\n".join(values))
         for value in values:
             self.assertNotIn(value, result)
 
@@ -41,7 +41,7 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("[REDACTED]", result)
 
     def test_preserves_ordinary_diff_text(self):
-        source = "def calculate_total(items):\n    return sum(items)\n"
+        source = "def calculate_total(items):\\n    return sum(items)\\n"
         self.assertEqual(redact(source), source)
 
 
@@ -49,12 +49,13 @@ class CommentPaginationTests(unittest.TestCase):
     def test_finds_marker_on_later_page(self):
         marker = "<!-- ecc-ai-review:abc123 -->"
         first_page = [{"id": index, "body": "unrelated"} for index in range(100)]
-        second_page = [{"id": 101, "body": f"{marker}\nreview"}]
+        second_page = [{"id": 101, "body": f"{marker}\\nreview"}]
         requested = []
 
         def fake_fetch(url, *, token):
             requested.append(url)
-            return first_page if "page=1" in url else second_page
+            page = url.rsplit("&page=", 1)[-1]
+            return first_page if page == "1" else second_page
 
         found = find_existing_comment(
             "https://api.example.test/comments?per_page=100",
@@ -64,7 +65,7 @@ class CommentPaginationTests(unittest.TestCase):
 
         self.assertEqual(found["id"], 101)
         self.assertEqual(len(requested), 2)
-        self.assertIn("page=2", requested[1])
+        self.assertIn("&page=2", requested[1])
 
     def test_stops_after_short_final_page(self):
         requested = []
