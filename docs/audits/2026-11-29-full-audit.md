@@ -381,3 +381,34 @@ Main содержит roadmap, security policy, production deployment checklist,
 Оценка выросла умеренно относительно 40–45% в прошлом аудите из-за persisted session management, migration 0013, дополнительного тестового покрытия, runtime monitoring и активного ruleset для main. MFA и дополнительные E2E/security checks пока не вошли в main, поэтому их вклад ограничен проверенным PR head.
 
 **Итог:** ECC уже является развитой pre-MVP основой, но не production-ready продуктом. Допустимы дальнейшая разработка и демонстрация на синтетических данных. До коммерческого внедрения необходимо закрыть лицензирование, независимую безопасность, MFA/session hardening, frontend tests и реальное восстановление инфраструктуры.
+
+
+---
+
+## 13. Follow-up status update (2026-11-29, after initial audit snapshot)
+
+This addendum records changes made after the audit snapshot above. It does not rewrite the historical findings or imply that any PR has been merged.
+
+### PR and CI status
+- PR #148 is no longer a draft. Its current head is `c2e4e417395d6091d0c711273899ca4cdc8f8c6a`. ECC CI #46225669002, Security Scan #46225668998, browser E2E #46225669019 and MFA PostgreSQL concurrency #46225668995 all completed successfully on that head.
+- PR #153 is no longer a draft; its CI and Security Scan passed on `18e85ca86e780056b7dd5d5f86527ccbfda3207c`.
+- PR #136 is no longer a draft; ECC CI #46225235468 and Security Scan #46225235430 passed on `bec39ab80f3d632fbc1e7ea5d5127646a83a3e63`.
+- PR #137 and #138 are no longer drafts. Their ECC CI and Security Scan runs passed on their respective current heads.
+- PR #154 replaces the divergent PR #101 recovery-evidence branch. Its clean branch is based on current main; ECC CI #46225613355 and Security Scan #46225613358 passed on `43b9ce831d7809214fff6f08465ee5971cb2d65c`. PR #154 is ready for independent review.
+- PR #101 was closed as superseded by #154 after verifying the unique implementation was ported and the replacement checks passed.
+- PRs #149, #150 and #151 were closed as superseded after verifying their unique changes/tests were incorporated into PR #148.
+- PR #143 remains a documentation PR stacked on PR #136. It must be integrated only after its base PR is merged and its final diff is reviewed.
+
+### Documentation and issue tracking
+- README and roadmap in PR #148 now point to the consolidated MFA implementation in #148 rather than superseded PR numbers.
+- Issue #139 now distinguishes implemented MFA code from remaining independent review and operational rollout gates.
+- Issue #142 now records the verified main ruleset, completed MFA consolidation, and outstanding operational/review blockers.
+- PR #154's offline tests verify checksums, sizes, corrupted downloads, unsafe names and no-overwrite behavior. They do not validate live AWS IAM, retention or durability.
+
+### Current integration blockers
+- No PR has been merged into main in this follow-up.
+- The active main ruleset still requires an independent approval; self-approval is not a substitute.
+- The repository has no published binding software licence. The source-available/commercial licence drafts still require rightsholder verification, third-party licence audit and qualified legal review.
+- Real-host scheduling, live S3/IAM retrieval, immutable retention, measured RPO/RTO, key custody and independent security review remain unverified.
+
+The earlier sections remain valid as a dated snapshot of main and the PR inventory at the time they were inspected. Use this follow-up section for the subsequent PR/CI status only.
