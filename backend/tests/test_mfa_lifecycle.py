@@ -323,6 +323,35 @@ def test_recovery_code_regeneration_rotates_codes_and_revokes_sessions(client: T
 
 
 
+def test_password_change_invalidates_pending_mfa_challenge(client: TestClient):
+    token = login(client).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    start = begin_enrollment(client, headers)
+    assert start.status_code == 200
+    secret = start.json()["secret"]
+    confirmed = client.post(
+        "/api/v1/auth/mfa/enrollment/confirm",
+        headers=headers,
+        json={"code": totp_code(secret)},
+    )
+    assert confirmed.status_code == 200
+
+    challenge_token = login(client).json()["challenge_token"]
+    # Password changes increment token_version and must invalidate challenges
+    # created against the previous credential state, just like access tokens.
+    with app.state.test_session_factory() as session:
+        user = session.scalar(select(User).where(User.email == "mfa@example.com"))
+        assert user is not None
+        user.token_version += 1
+        session.commit()
+
+    rejected = client.post(
+        "/api/v1/auth/mfa/challenge/verify",
+        json={"challenge_token": challenge_token, "code": next_totp_code(secret)},
+    )
+    assert rejected.status_code == 401
+
+
 def test_mfa_challenge_locks_after_five_invalid_attempts(client: TestClient):
     token = login(client).json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
