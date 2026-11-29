@@ -434,3 +434,16 @@ The initial audit inventory reported 24 open pull requests. The follow-up cleanu
 - Review records for the active core and consolidation PRs still show no independent submitted approval. The active `Protect main` ruleset remains the final integration gate.
 
 This update does not imply that any PR has been merged. All changes remain on review branches; `main` is unchanged.
+
+
+---
+
+## 15. Dependency consolidation completion (2026-11-29)
+
+The Vite/React-plugin combination is now validated:
+- [PR #159](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/159), head `29f80de749d7de92de6eb899053840a5412d6a76`: ECC CI #46226338577 **success** and Security Scan #46226338600 **success**. The frontend build, Docker build, backend tests, shell validation, dependency audits and container vulnerability scan passed.
+- Superseded Dependabot PRs #17 and #18 were closed after the replacement passed both workflows.
+
+The dependency consolidation PRs #155–#159 all have successful ECC CI and Security Scan on their recorded heads. Superseded Dependabot PRs #7, #8, #10–#21 (except #22) and #23–#24 were closed only after their replacements passed. The remaining standalone TypeScript 7 PR #22 is retained for separate major-version compatibility review; its old checks passed on its old head, but the branch is behind current main and is not considered ready to merge.
+
+The open PR count is now **13**, down from 24 in the initial snapshot. This count includes PR #143 stacked on #136. No PR has been merged; main remains unchanged. The branch inventory remains 154 because branch deletion is not available through the current integration.
