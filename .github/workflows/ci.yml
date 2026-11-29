@@ -32,7 +32,10 @@ jobs:
           pip check
 
       - name: Compile Python files
-        run: python -m compileall -q backend/app backend/tests
+        run: python -m compileall -q backend/app backend/tests scripts/ai_pr_review.py scripts/tests/test_ai_pr_review.py
+
+      - name: Test AI PR reviewer secret redaction
+        run: python scripts/tests/test_ai_pr_review.py
 
       - name: Run backup and restore regression tests
         run: |
