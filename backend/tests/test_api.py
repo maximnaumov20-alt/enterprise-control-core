@@ -271,6 +271,24 @@ def test_in_memory_login_rate_limiter_expires_bucket(monkeypatch: pytest.MonkeyP
     assert limiter.check("client-a") is None
 
 
+def test_in_memory_login_rate_limiter_prunes_expired_client_buckets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    limiter = main.LoginRateLimiter(max_attempts=10, window_seconds=60)
+    clock = {"now": 100.0}
+    monkeypatch.setattr(main.time, "monotonic", lambda: clock["now"])
+
+    for index in range(256):
+        assert limiter.check(f"client-{index}") is None
+    assert len(limiter._buckets) == 256
+
+    clock["now"] += 61
+    assert limiter.check("fresh-client") is None
+
+    # Expired client entries must not accumulate for the worker's lifetime.
+    assert list(limiter._buckets) == ["fresh-client"]
+
+
 def test_authentication_required_for_assets(client: TestClient) -> None:
     client.headers.pop("Authorization")
     assert client.get("/api/v1/assets").status_code == 401
