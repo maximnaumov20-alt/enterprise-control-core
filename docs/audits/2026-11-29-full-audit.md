@@ -661,3 +661,14 @@ The successful run confirms:
 
 PR #155 was subsequently advanced to `6d789f6cd8ca0f3e3be3d13f0895b336931a7e07` by a comment-only clarification in the verifier workflow. The successful lock check is therefore on the immediately preceding content SHA, not the final current PR head. ECC CI [46228117874](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228117874) and Security Scan [46228117895](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228117895) were still running on `d6cbace26ddcb33d6b8d5b4058c6b6dd267f1043` at the time of this update. Do not treat them as checks on the final head.
 
+
+
+### Follow-up verification: PR #155 current head (2026-11-29)
+
+The current PR #155 head is `6d789f6cd8ca0f3e3be3d13f0895b336931a7e07`. All required workflows have now completed successfully on that exact SHA:
+- [Python dependency lock verification](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228163608) passed.
+- [ECC Security Scan](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228163613) passed: Python dependency audit, frontend dependency audit, and container image vulnerability scan.
+- [ECC CI](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228163658) passed: backend tests, frontend build, Docker build, and shell validation. The main-push-only archive job was skipped as expected.
+
+The PR description was corrected to replace stale SHA/run references with the exact-head evidence above. PR #155 remains open and unmerged pending independent review required by the main ruleset.
+
