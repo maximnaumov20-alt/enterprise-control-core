@@ -447,3 +447,21 @@ The Vite/React-plugin combination is now validated:
 The dependency consolidation PRs #155–#159 all have successful ECC CI and Security Scan on their recorded heads. Superseded Dependabot PRs #7, #8, #10–#21 (except #22) and #23–#24 were closed only after their replacements passed. The remaining standalone TypeScript 7 PR #22 is retained for separate major-version compatibility review; its old checks passed on its old head, but the branch is behind current main and is not considered ready to merge.
 
 The open PR count is now **13**, down from 24 in the initial snapshot. This count includes PR #143 stacked on #136. No PR has been merged; main remains unchanged. The branch inventory remains 154 because branch deletion is not available through the current integration.
+
+
+---
+
+## 16. Frontend stack consolidation candidate (2026-11-29)
+
+[PR #160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160) combines the individually validated frontend upgrades into one release candidate: React/React DOM 19, matching React types, Vite 8, React plugin 6, TypeScript 7, Node 26 build image and Nginx 1.31 runtime image.
+
+On head `9f23d220a8d5fa44d7e2f83a6311131b629c18e8`:
+- Frontend build passed.
+- Shell validation passed.
+- Frontend dependency audit passed.
+- Python dependency audit passed.
+- Backend tests, Docker build and container vulnerability scan were still running at the time of this update.
+
+PRs #156, #158, #159 and #22 remain open until the combined PR passes all required checks. No dependency PR was closed based solely on individual component tests.
+
+Current repository inventory after opening #160: 14 open PRs and 143 branches. Main remains at `16bf045de4142df0c9c65d086c07798edb4a3874`; no merges were performed.
