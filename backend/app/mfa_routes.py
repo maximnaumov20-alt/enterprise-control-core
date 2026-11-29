@@ -63,7 +63,8 @@ def _issue_challenge(session, user: User) -> tuple[str, int]:
     now = _now()
     session.add(MFAChallenge(
         id=str(uuid4()), organization_id=user.organization_id, user_id=user.id,
-        token_hash=_digest(raw), attempts=0, created_at=now,
+        token_hash=_digest(raw), token_version=user.token_version,
+        attempts=0, created_at=now,
         expires_at=now + timedelta(seconds=CHALLENGE_SECONDS),
     ))
     session.commit()
@@ -332,6 +333,7 @@ def verify_challenge(payload: ChallengeVerify, request: Request, session: Sessio
     user = session.scalar(select(User).where(
         User.id == challenge.user_id,
         User.organization_id == challenge.organization_id,
+        User.token_version == challenge.token_version,
         User.is_active.is_(True),
     ))
     if user is None:
