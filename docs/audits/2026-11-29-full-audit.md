@@ -1,0 +1,383 @@
+# Enterprise Control Center: полный аудит репозитория
+
+- **Дата аудита:** 2026-11-29
+- **Проверенная ветка:** main
+- **Проверенный commit main:** 16bf045de4142df0c9c65d086c07798edb4a3874
+- **Предыдущая контрольная точка:** 3e1ccdf8df22341ea026e6a340df98c907865adc (аудит 2026-11-25)
+- **Репозиторий:** maximnaumov20-alt/enterprise-control-core
+- **Статус:** read-only аудит main плюс ограниченные безопасные изменения в отдельной ветке PR #148. main не изменялся, PR не сливались.
+
+## Краткий вывод
+
+ECC заметно продвинулся с прошлого аудита: в main появились persisted authentication sessions с индивидуальным и массовым отзывом, миграция 0013, тесты управления сессиями, runtime monitoring, документация по сессиям и активный ruleset для защиты main. Последний CI и Security Scan main успешны.
+
+При этом продукт всё ещё не готов к production и не должен использоваться с чувствительными или производственными данными. MFA реализована в открытом PR #148, но ещё не находится в main. Не завершены независимая проверка безопасности, юридическое лицензирование, реальный disaster-recovery drill, проверка live S3/IAM и полноценные frontend browser tests в main.
+
+**Оценка готовности к коммерческому MVP: 45–50%.** Это экспертная оценка по проверенным областям, а не измеренная метрика или гарантия безопасности.
+
+## 1. Метод, охват и ограничения
+
+Проверены:
+- GitHub metadata и текущий commit main;
+- полный список открытых PR, их base/head, состояние и доступные workflow runs;
+- сравнение main с предыдущим проверенным commit;
+- активный ruleset Protect main и его правила;
+- последние CI и Security Scan для main;
+- доступные CI/security результаты основных открытых PR и Dependabot PR;
+- README, roadmap, security policy, production deployment checklist, database и licensing docs;
+- backend API, auth-session model и endpoints, тесты API/RBAC, миграции;
+- frontend package manifest и дерево файлов;
+- Docker/Compose, workflows, backup/restore scripts и systemd units;
+- отдельный security stack PR #148 и связанные PR #149–#151.
+
+Метод: чтение файлов и GitHub API, сравнение commits, просмотр patches и workflow job summaries/logs. Для main не повторялись успешные проверки, пока SHA main не изменился. После изменения PR #148 запущенные GitHub Actions проверялись на новом head commit.
+
+**Не выполнялись:** локальный запуск полного проекта в отдельной среде, динамический fuzzing всех endpoint, независимый penetration test, нагрузочные тесты, проверка production инфраструктуры, live S3/IAM upload/download/restore, реальное восстановление ключей, юридическая экспертиза. Секреты и реальные пользовательские данные не запрашивались и не публиковались. Выводы об исходниках ограничены просмотренными участками и тестами.
+
+## 2. Состояние main и прогресс относительно прошлого аудита
+
+Текущий main: 16bf045de4142df0c9c65d086c07798edb4a3874.
+
+Сравнение с предыдущим проверенным main 3e1ccdf8df22341ea026e6a340df98c907865adc:
+- main опережает прежний commit на 12 commits;
+- дерево выросло со 102 до 112 файлов;
+- число Alembic migrations выросло с 12 до 13;
+- добавлена модель AuthSession и миграция 0013_auth_sessions.py;
+- добавлены endpoints для списка сессий, отзыва одной сессии, logout текущей сессии и logout-all;
+- добавлены тесты создания, изоляции и отзыва сессий;
+- добавлены документы auth-session-management и runtime monitoring;
+- добавлены runtime monitoring scripts и тесты;
+- полный аудит 2026-11-25 теперь находится непосредственно в main: docs/audits/2026-11-25-full-audit.md. Его SHA файла в main: 0c44a053d78ab3103b928c7860ce121dad55b94c.
+
+Главный подтверждённый прогресс: управление сессиями больше не является только планом. Новые login-сессии сохраняются в БД, session ID включается в access token, а сервер проверяет принадлежность сессии пользователю и организации, срок действия и revoked_at. Отзыв одной сессии и logout-all покрыты backend tests.
+
+## 3. Защита main и governance
+
+В репозитории существует активный ruleset **Protect main**, ID 28054326. Он явно нацелен на refs/heads/main и имеет enforcement active.
+
+Проверенные правила:
+- запрет удаления ветки;
+- запрет non-fast-forward updates / force push;
+- обязательный pull request;
+- минимум 1 approving review;
+- автоматическое снятие устаревших approvals после новых изменений;
+- обязательное разрешение review threads;
+- strict required status checks, ветка должна быть актуальной относительно base;
+- 7 обязательных checks: test, frontend-build, docker-build, shell-validation, Python dependency audit, Frontend dependency audit, Container image vulnerability scan;
+- bypass actors отсутствуют.
+
+Это означает, что прошлое замечание о выключенной защите main больше не актуально: активный ruleset подтверждён прямым чтением GitHub Rulesets API. Classic branch-protection subobject отдельно показывает checks enforcement off, но активный repository ruleset является действующим механизмом защиты.
+
+**Операционный риск:** при единственном разработчике обязательное одобрение другим пользователем может заблокировать merge собственных PR. Наличие независимого второго reviewer не подтверждено. Если второго reviewer нет, следует осознанно решить вопрос с требованием approval, не отключая обязательные CI/security checks.
+
+## 4. CI и Security Scan основной ветки
+
+Последние проверенные runs относятся к текущему SHA main:
+
+- [ECC CI #45559302379](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/45559302379) — Success.
+- [ECC Security Scan #45559302309](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/45559302309) — Success.
+
+В ECC CI успешны jobs:
+- test;
+- frontend-build;
+- docker-build;
+- shell-validation.
+
+В Security Scan успешны:
+- Python dependency audit;
+- Frontend dependency audit;
+- Container image vulnerability scan.
+
+Job archive-recovery-evidence завершился как skipped; его optional S3 credential/upload steps не выполнялись. Это не ошибка основного CI, но и не доказательство работы реального S3 архива. Повторный запуск тех же успешных main checks не требовался, поскольку SHA main не изменился.
+
+Main security workflow выполняет pip-audit, npm audit, Trivy и генерирует CycloneDX image SBOM. В main Trivy gate ограничен unfixed CRITICAL vulnerabilities; расширение до HIGH,CRITICAL подготовлено в PR #148/#149, но ещё не merged.
+
+## 5. Открытые pull request
+
+На момент проверки обнаружено 26 открытых PR:
+- 17 Dependabot PR;
+- PR #101;
+- PR #136, #137, #138;
+- PR #143;
+- PR #148, #149, #150, #151.
+
+Важные зависимости и ограничения:
+- PR #148 направлен в main и содержит большой сводный MFA/security stack.
+- PR #136, #137 и #138 направлены в main; последние доступные ECC CI и Security Scan на их head успешны.
+- PR #143 является stacked documentation PR с base branch chore/repository-governance-hardening (ветка PR #136); на его текущем head workflow runs не обнаружены.
+- PR #149, #150 и #151 основаны на test/mfa-e2e-cleanup-hardening, а не на main. Их нельзя считать независимыми PR для прямого merge в main.
+- PR #151 имеет успешный PostgreSQL security regression run на текущем head, но полный стандартный CI и Security Scan на этом head не обнаружены.
+- PR #150 не имеет обнаруженных workflow runs на текущем head.
+- PR #149 имеет успешные ECC CI и Security Scan, но остаётся stacked PR.
+- PR #101 с S3 recovery evidence имеет успешные CI и Security Scan на проверенном head; реальный AWS/S3 сценарий всё равно не подтверждён.
+
+Dependabot:
+- 3 PR имеют подтверждённый провал установки frontend dependencies из-за несовместимых peer dependencies:
+  - #20: @types/react 19 конфликтует с @types/react-dom 18;
+  - #14: @types/react-dom 19 требует @types/react 19, тогда как PR оставляет @types/react 18;
+  - #18: @vitejs/plugin-react 6 требует Vite 8, а PR отдельно проверяется с Vite 7.
+- Для остальных проверенных Dependabot heads (#7, #8, #10–#13, #15–#17, #19, #21–#24) доступные CI/Security runs завершились success.
+- Эти Dependabot checks датированы 23–24 ноября. При strict up-to-date policy их всё равно нужно обновить относительно текущего main перед merge.
+
+Не следует объединять несовместимые обновления React types или Vite plugin по одному. Их нужно координировать в согласованной группе и проверить совместную установку, build и security scan.
+
+## 6. Архитектура и API
+
+Факты:
+- FastAPI/Python backend, SQLAlchemy, PostgreSQL и Alembic;
+- React/TypeScript frontend;
+- Docker Compose и Nginx gateway;
+- основная API реализация по-прежнему сосредоточена в крупном backend/app/main.py (около 81 KB);
+- frontend App.tsx также крупный (около 68 KB).
+
+Риск сопровождения: монолитные main.py и App.tsx усложняют независимый review, изоляцию доменов и тестирование. Рекомендуется постепенно разделять API routers, schemas, services, persistence и frontend features, сохраняя API compatibility.
+
+Полный динамический контракт каждого endpoint не проверялся. Нужна актуальная матрица endpoint → role → tenant scope → input validation → audit event → negative tests.
+
+## 7. Аутентификация, авторизация и tenant isolation
+
+В main подтверждены:
+- JWT HS256 с issuer/audience/expiry;
+- Argon2 password hashing;
+- token_version для инвалидирования старых access tokens;
+- login rate limiting через Redis с fail-closed поведением при отказе общего хранилища;
+- роли admin/editor/viewer;
+- persisted per-login AuthSession с expiry и revoked_at;
+- session-scoped access token и проверка session ownership/organization;
+- индивидуальный отзыв сессии и logout-all;
+- composite foreign key AuthSession к паре organization_id/user_id.
+
+В backend tests есть проверки:
+- создание persisted session после login;
+- отзыв текущей сессии;
+- logout одной сессии без завершения другой;
+- logout-all;
+- невозможность отозвать чужую сессию;
+- tenant-scoped API и RBAC.
+
+Ограничения:
+- старые access tokens без sid временно принимаются по прежнему token_version механизму до expiry; это rollout compatibility, но требуется контролировать срок жизни и окончание переходного периода;
+- refresh-token rotation отсутствует;
+- MFA в main не реализована;
+- независимая проверка auth/session/tenant isolation не проводилась;
+- retention/cleanup policy для expired/revoked session rows не завершена.
+
+Расширенное покрытие cross-tenant API и MFA/session isolation подготовлено в PR #151 и связанных ветках, но не полностью включено в main.
+
+## 8. MFA и безопасность открытого PR #148
+
+PR #148 содержит:
+- TOTP primitives;
+- AES-256-GCM encrypted secret storage с AAD, привязанным к organization/user;
+- MFA enrollment и challenge login;
+- replay protection через условное обновление accepted counter;
+- одноразовые recovery codes;
+- rate limiting и Redis fail-closed;
+- MFA lifecycle cleanup;
+- frontend enrollment/login flow;
+- browser E2E;
+- PostgreSQL concurrency tests;
+- расширенный container scan HIGH,CRITICAL.
+
+MFA пока не включена в main. PR #148 остаётся открытым draft. Его нельзя объявлять production-ready только по успешным CI.
+
+### Выполненное безопасное исправление в PR #148
+
+При review обнаружено, что recovery codes генерировались через token_hex(5), то есть имели 40 бит случайности. Это слабее разумного запаса для recovery credential.
+
+В ветке PR #148 генерация изменена на token_hex(16), что даёт 128 бит случайности и 32 hex-символа. В test_mfa_lifecycle.py добавлены assertions для recovery codes при первичном выпуске и регенерации: длина 32 символа и только uppercase hex.
+
+Изменены:
+- backend/app/mfa_routes.py
+- backend/tests/test_mfa_lifecycle.py
+
+Коммиты:
+- c78e83185f608fcd7dacd64229dcdcd39c24fb1e
+- 1c67651fa336054e5b65ee790aaabec4560873e8
+
+PR: [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148).
+
+На текущем head 1c67651fa336054e5b65ee790aaabec4560873e8 все четыре workflow успешны:
+- [ECC CI #46213423407](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46213423407) — success;
+- [ECC Security Scan #46213423908](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46213423908) — success;
+- [Frontend browser E2E #46213423419](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46213423419) — success;
+- [MFA PostgreSQL concurrency #46213423396](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46213423396) — success.
+
+В ECC CI успешны backend tests, migrations, frontend build, Docker build и shell validation. Archive recovery evidence job skipped, как и ожидается без optional credentials. Все security jobs успешны. Это подтверждает проверки на PR head, но не меняет main.
+
+В PR #148 остаётся документальная несогласованность: docs/security/mfa-lifecycle.md содержит старый текст, что frontend flow, PostgreSQL concurrency, cleanup и E2E ещё отсутствуют, хотя эти компоненты уже включены в текущую ветку. Перед merge нужно синхронизировать этот документ с фактическим составом PR.
+
+## 9. Обработка ошибок, транзакции и аудит действий
+
+Проверены:
+- транзакционные commit/rollback patterns в API;
+- audit event writes для критичных auth/session и бизнес-операций;
+- optimistic version columns для ряда сущностей;
+- тесты, в которых ошибка audit write приводит к отказу операции/rollback, а не к молчаливому изменению состояния.
+
+Подтверждённого обхода audit transaction в просмотренных сценариях не найдено.
+
+Архитектурный риск остаётся: audit events хранятся в той же базе и не являются криптографически неизменяемыми. Администратор БД с достаточными правами может изменить или удалить записи. Нужны отдельный контур хранения, ограничение прав, tamper-evident механизм и регулярная проверка целостности.
+
+## 10. Миграции и целостность данных
+
+В main обнаружено 13 последовательных Alembic migrations, включая 0013_auth_sessions.py.
+
+CI выполняет migration test с переходом от начальной миграции к head и проверкой сохранения legacy asset record после upgrade. В моделях используются tenant-scoped constraints, composite foreign keys и optimistic locking для ряда сущностей.
+
+Не проверено:
+- upgrade на всех поддерживаемых старых production-like версиях;
+- downgrade для всех миграций;
+- миграции на больших объёмах;
+- восстановление после прерванной миграции;
+- реальные PostgreSQL upgrade drills для каждой версии.
+
+## 11. Frontend и тестовое покрытие
+
+Main:
+- package.json и package-lock.json присутствуют;
+- npm ci и production build проходят;
+- в текущем дереве main не обнаружены frontend unit/e2e test/spec файлы;
+- отдельный coverage report или измеренный процент покрытия не найден.
+
+Это подтверждает компиляцию, но не полное поведение UI.
+
+PR #148 добавляет Playwright browser E2E, включая auth/workflow сценарии; его текущий E2E run успешен. До merge это не является покрытием main.
+
+Рекомендуется сохранить E2E в main после review и добавить тесты role-aware UI, сетевых ошибок, истёкшей сессии, CSV import/export, MFA и основных CRUD workflows.
+
+## 12. Зависимости, лицензии и supply chain
+
+Подтверждено наличие hash-pinned:
+- backend/requirements-runtime.lock;
+- backend/requirements-dev.lock;
+- frontend/package-lock.json.
+
+Main security workflow выполняет pip-audit, npm audit, Trivy и CycloneDX SBOM generation. SBOM artifacts хранятся ограниченное время (30 дней), поэтому release-specific archival остаётся отдельной задачей.
+
+**Подтверждённый release blocker:** GitHub repository metadata показывает license=null; корневой LICENSE в main отсутствует. docs/licensing/LICENSING-STRATEGY.md и docs/licensing/DEPENDENCY-AUDIT.md являются planning/audit documents, а не опубликованной лицензией или юридическим разрешением на коммерческое распространение.
+
+Не завершены:
+- legal review Community/Commercial terms;
+- contributor rights/CLA;
+- dependency и bundled asset licence/provenance inventory;
+- release-specific SBOM и THIRD-PARTY-NOTICES;
+- проверка лицензий транзитивных Python/npm и OS packages.
+
+## 13. Docker, конфигурация и секреты
+
+Проверены Dockerfiles, docker-compose.yml, .env.example и CI configuration.
+
+Положительные признаки:
+- API, PostgreSQL и Redis не публикуются напрямую на host ports в стандартном Compose setup;
+- frontend bind по умолчанию ограничен loopback;
+- API container использует non-root runtime;
+- CI проверяет Compose config и container builds;
+- trusted proxy configuration opt-in и требует явных CIDRs.
+
+Непроверенные области:
+- реальная production network segmentation и TLS;
+- secret manager integration и rotation;
+- runtime image provenance;
+- проверка всех образов по immutable digests;
+- полное сканирование Git history на секреты.
+
+В main tree не обнаружен отдельный gitleaks/trufflehog secret-scanning workflow. Это не доказывает наличие опубликованных секретов, но означает, что отсутствие секретов нельзя считать подтверждённым этим аудитом.
+
+docs/SECURITY.md указывает, что private vulnerability reporting channel ещё не настроен. Это нужно исправить до привлечения внешних пользователей.
+
+## 14. Backup, restore и эксплуатационная готовность
+
+В main присутствуют:
+- PostgreSQL backup/restore scripts;
+- age encryption;
+- S3 upload/download logic с read-back/checksum verification;
+- SHA-256 и size checks;
+- backup health/freshness monitoring;
+- systemd service/timer;
+- restore runbook;
+- CI backup/restore regression tests.
+
+Фактическое доказательство: main CI run #45559302379 успешен; PR #148 также повторно прошёл backup/restore-related CI. Однако optional archive-recovery-evidence S3 steps были skipped. Fake AWS/offline tests не подтверждают реальную IAM policy, доступность облака, долговечность объектов или восстановление в целевой инфраструктуре.
+
+Не подтверждены:
+- реальный S3 upload/download/restore с production-like IAM;
+- ключевой escrow и восстановление age/MFA encryption keys;
+- immutable retention/object lock;
+- регулярный isolated restore drill;
+- измеренные RPO/RTO;
+- мониторинг пропущенных backup jobs на реальном сервере;
+- реальная установка systemd units и проверка расписания.
+
+## 15. Документация и подтверждённые несоответствия
+
+Main содержит roadmap, security policy, production deployment checklist, database docs и исторический full audit.
+
+Подтверждённое несоответствие в README main: он по-прежнему перечисляет selective token revocation как outstanding, хотя persisted session management и индивидуальный/account-wide session revocation уже реализованы и отмечены в roadmap/security docs.
+
+Исправление подготовлено в PR #143, вместе с repository-wide audit addendum. PR #143 остаётся open и направлен в base branch chore/repository-governance-hardening, а не непосредственно в main.
+
+В PR #148 обнаружена отдельная устаревшая фраза в docs/security/mfa-lifecycle.md о том, что frontend/cleanup/E2E/PostgreSQL tests отсутствуют; текущая ветка уже содержит эти компоненты.
+
+## 16. Подтверждённые дефекты, риски и непроверенные области
+
+### Подтверждённые дефекты / несоответствия
+1. Нет LICENSE в корне main; repository license metadata null.
+2. README main не синхронизирован с реализованным session revocation.
+3. В PR #148 есть устаревшее описание состава MFA lifecycle.
+4. Dependabot PR #14, #18 и #20 имеют реальные peer dependency resolution failures.
+5. В main отсутствует frontend unit/e2e test suite в проверенном дереве.
+
+### Существенные риски
+1. Нет независимого penetration test или formal security review.
+2. MFA остаётся в открытом PR, не в main.
+3. Audit log не является tamper-evident.
+4. Live S3/restore/key recovery не подтверждены.
+5. Нет измеренных RPO/RTO.
+6. Нет secret scanning workflow в просмотренном дереве main.
+7. Нет опубликованной лицензии и завершённого third-party provenance audit.
+8. Монолитные backend/app/main.py и frontend/src/App.tsx усложняют сопровождение.
+9. Правило одного approving review может быть неудобно при единственном maintainer.
+
+### Непроверенные области
+- динамическая проверка каждого API endpoint;
+- fuzzing и нагрузка;
+- полная проверка Git history на секреты;
+- реальная production deployment/upgrade;
+- live cloud storage and restore;
+- независимый audit tenant isolation;
+- юридическая чистота кода и assets;
+- реальные эксплуатационные RPO/RTO и incident response.
+
+## 17. Приоритетный план
+
+**P1**
+1. Провести review PR #148 как единого MFA stack, устранить устаревшую документацию и не включать MFA в production до независимой проверки.
+2. Опубликовать юридически проверенную Community/Commercial licence и contributor terms.
+3. Настроить private vulnerability reporting и secret scanning/push protection, где доступно.
+4. Организовать независимый security review, включая MFA, tenant isolation, session lifecycle и audit storage.
+5. Провести реальный isolated backup/restore и key-recovery drill.
+
+**P2**
+1. Включить Playwright E2E и tenant-isolation/PostgreSQL regressions в main после review.
+2. Согласовать React types и Vite plugin Dependabot updates, закрыть peer conflicts.
+3. Добавить frontend unit tests и измерение coverage.
+4. Установить retention/cleanup policy для sessions, challenges и audit data.
+5. Разделить backend/frontend monolith по доменам.
+6. Обновить README и audit docs после merge PR #143.
+7. Подтвердить upgrade path на чистой инфраструктуре и задокументировать RPO/RTO.
+
+## 18. Оценка готовности к коммерческому MVP
+
+Экспертная ориентировочная оценка:
+- функциональность: 70–75%;
+- backend/API: 75%;
+- автоматизированные проверки: 80%;
+- эксплуатация и восстановление: 60%;
+- безопасность: 45%;
+- лицензирование и release governance: 15–20%;
+- общая готовность к коммерческому MVP: **45–50%**.
+
+Оценка выросла умеренно относительно 40–45% в прошлом аудите из-за persisted session management, migration 0013, дополнительного тестового покрытия, runtime monitoring и активного ruleset для main. MFA и дополнительные E2E/security checks пока не вошли в main, поэтому их вклад ограничен проверенным PR head.
+
+**Итог:** ECC уже является развитой pre-MVP основой, но не production-ready продуктом. Допустимы дальнейшая разработка и демонстрация на синтетических данных. До коммерческого внедрения необходимо закрыть лицензирование, независимую безопасность, MFA/session hardening, frontend tests и реальное восстановление инфраструктуры.
