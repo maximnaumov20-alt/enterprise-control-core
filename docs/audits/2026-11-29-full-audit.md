@@ -575,3 +575,30 @@ PR #140 (`chore/verify-python-lockfiles`) contains a Python lockfile drift-verif
 PR #140 was closed with a note that its changes were consolidated into #148. The #148 diff contains the cryptography dependency and regenerated lockfiles, but does not contain `.github/workflows/python-lockfiles.yml`. Therefore the workflow portion of #140 is not proven to have been ported. Preserve its source branch as a candidate for a narrowly scoped CI improvement; do not classify it as safe to delete yet.
 
 This is a source/diff inspection result, not a claim that the lockfile verifier has been tested on current main.
+
+
+---
+
+## 21. Python lockfile verification recovery (2026-11-29, follow-up)
+
+The previously preserved workflow from closed PR #140 has now been ported into the existing open PR #155 rather than creating another branch or PR.
+
+Changes on PR #155 head `75028f036b2151ed8625c768b705f6c147db8fce`:
+
+- Added `.github/workflows/python-lockfiles.yml`, which recompiles runtime and development hash locks from their declared inputs, normalizes generated command metadata, rejects lock drift, and verifies a clean hash-locked development install.
+- Updated `.github/workflows/python-dependency-locks.yml` to pin the compiler pair to `pip==24.3.1` and `pip-tools==7.5.1`. The verifier checks that the generator and verifier use the same versions.
+- Reused the existing Dependabot/GitHub Actions consolidation PR #155; no new branch or PR was created.
+- The old PR #140 branch remains available as historical source. It is no longer needed as a separate active recovery candidate once the port is validated.
+
+Fresh checks on PR #155 head `75028f036b2151ed8625c768b705f6c147db8fce` were started:
+- Python dependency lock verification: run [46227448146](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227448146), in progress at audit time. Runtime lock regeneration had passed; development lock regeneration was still running.
+- ECC CI: run [46227448106](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227448106), in progress.
+- ECC Security Scan: run [46227448105](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227448105), in progress.
+
+Previous successful checks on PR #155's earlier head do not validate this new revision. No result is claimed until the fresh runs complete.
+
+### Deferred dependency candidate: PR #9
+
+Closed PR #9 only changes the API image base from `python:3.12-slim` to `python:3.15-slim`. This update was not included in the validated dependency consolidation. It remains deferred: a newer interpreter base must not be adopted solely because Dependabot proposed it; runtime compatibility, image availability and the full backend/database test matrix need explicit validation first. Keep the current Python base unchanged for now.
+
+No changes to `main` were made. No branches were deleted and no PRs were merged.
