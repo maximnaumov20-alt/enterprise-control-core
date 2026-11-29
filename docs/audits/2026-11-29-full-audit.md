@@ -611,3 +611,23 @@ The corrected PR #155 head is `25dbb73d78fd4ef468d78c562b1df82a8f0c2b69`. Fresh 
 These corrected runs were still in progress at the time of this audit update. The earlier failed verifier run is retained as evidence of the defect and is not being hidden or treated as a pass.
 
 No changes to `main` were made. No branches were deleted and no PRs were merged.
+
+
+### Lockfile verifier follow-up: root cause narrowed (2026-11-29)
+
+The failed verifier run [46227536873](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536873) was inspected at job-log level. Both lock regeneration steps succeeded. The drift check failed only because regenerated lock headers included `--no-index`, while the tracked headers did not.
+
+The workflow configuration has now been made explicit and consistent:
+- `.github/workflows/python-dependency-locks.yml`: both generator commands now pass `--no-index`.
+- `.github/workflows/python-lockfiles.yml`: both verifier commands now pass `--no-index`.
+- Both lockfile command headers record the same `--no-index` option.
+
+This preserves the existing no-index behavior rather than deleting generated metadata. The four changes were committed to PR #155; latest PR head at this update: `2103712599e52560b1c39f01682328955022cc9f`.
+
+New workflow attempts appeared for intermediate commit `d02d833e1e76c2290a4c871d0351a91b5bff7ffa`:
+- ECC CI: [46228051419](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228051419), queued at audit time.
+- Python lock verification: [46228051260](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228051260), in progress.
+- Security Scan: [46228051282](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228051282), in progress.
+
+These attempts predate the final lockfile-header commits in the PR head and therefore do not validate the latest SHA. A fresh run against the exact latest head is still required. Earlier green CI/security results on older SHAs remain historical only.
+
