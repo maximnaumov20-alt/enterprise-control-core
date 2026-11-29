@@ -205,7 +205,7 @@ PR: [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148
 
 В ECC CI успешны backend tests, migrations, frontend build, Docker build и shell validation. Archive recovery evidence job skipped, как и ожидается без optional credentials. Все security jobs успешны. Это подтверждает проверки на PR head, но не меняет main.
 
-В PR #148 остаётся документальная несогласованность: docs/security/mfa-lifecycle.md содержит старый текст, что frontend flow, PostgreSQL concurrency, cleanup и E2E ещё отсутствуют, хотя эти компоненты уже включены в текущую ветку. Перед merge нужно синхронизировать этот документ с фактическим составом PR.
+При повторном review PR #148 обнаружена устаревшая версия docs/security/mfa-lifecycle.md. Исправление внесено отдельным коммитом c77fc7768f29f57f78e7b187e8cb29197b4304b3: документ теперь отражает frontend flow, PostgreSQL concurrency, cleanup, browser E2E и реальные эксплуатационные ограничения. CI/security/E2E повторно запущены на новом head; результат ожидается.
 
 ## 9. Обработка ошибок, транзакции и аудит действий
 
@@ -324,7 +324,7 @@ Main содержит roadmap, security policy, production deployment checklist,
 ### Подтверждённые дефекты / несоответствия
 1. Нет LICENSE в корне main; repository license metadata null.
 2. README main не синхронизирован с реализованным session revocation.
-3. В PR #148 есть устаревшее описание состава MFA lifecycle.
+3. Устаревшее описание MFA lifecycle в PR #148 исправлено в коммите c77fc7768f29f57f78e7b187e8cb29197b4304b3; новый head ещё проходит проверки.
 4. Dependabot PR #14, #18 и #20 имеют реальные peer dependency resolution failures.
 5. В main отсутствует frontend unit/e2e test suite в проверенном дереве.
 
