@@ -292,7 +292,7 @@ def confirm_enrollment(
             MFARecoveryCode.user_id == user.id,
         )
     )
-    codes = [secrets.token_hex(5).upper() for _ in range(RECOVERY_CODE_COUNT)]
+    codes = [secrets.token_hex(16).upper() for _ in range(RECOVERY_CODE_COUNT)]
     for code in codes:
         session.add(MFARecoveryCode(
             id=str(uuid4()), organization_id=user.organization_id, user_id=user.id,
@@ -501,7 +501,7 @@ def regenerate_recovery_codes(
         MFARecoveryCode.organization_id == user.organization_id,
         MFARecoveryCode.user_id == user.id,
     ))
-    codes = [secrets.token_hex(5).upper() for _ in range(RECOVERY_CODE_COUNT)]
+    codes = [secrets.token_hex(16).upper() for _ in range(RECOVERY_CODE_COUNT)]
     for code in codes:
         session.add(MFARecoveryCode(
             id=str(uuid4()), organization_id=user.organization_id, user_id=user.id,
