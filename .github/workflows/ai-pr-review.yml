@@ -1,0 +1,43 @@
+name: ECC AI PR Review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+concurrency:
+  group: ecc-ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review:
+    name: AI code review (comment only)
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out trusted base-branch reviewer
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Explain missing API key
+        if: ${{ secrets.OPENAI_API_KEY == '' }}
+        run: |
+          echo "::warning::AI review is not configured. Add OPENAI_API_KEY as a repository Actions secret to enable model-based reviews."
+
+      - name: Run AI review and publish a comment
+        if: ${{ secrets.OPENAI_API_KEY != '' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OPENAI_REVIEW_MODEL: gpt-6.2-astra
+        run: python scripts/ai_pr_review.py
