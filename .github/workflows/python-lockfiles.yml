@@ -49,6 +49,7 @@ jobs:
         run: >-
           pip-compile
           --generate-hashes
+          --no-index
           --resolver=backtracking
           --output-file=backend/requirements-runtime.lock
           backend/requirements-runtime.in
@@ -57,6 +58,7 @@ jobs:
         run: >-
           pip-compile
           --generate-hashes
+          --no-index
           --resolver=backtracking
           --output-file=backend/requirements-dev.lock
           backend/requirements-dev.in
