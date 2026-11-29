@@ -63,7 +63,8 @@ jobs:
 
 
       # pip-tools may record --no-index in its generated command header even though
-      # the resolver used the configured package index. Normalize only that comment.
+      # the resolver used the configured package index. Normalize only that comment;
+      # package versions and hashes remain untouched and are checked below.
       - name: Normalize generated command metadata
         run: sed -i 's/ --no-index//' backend/requirements-runtime.lock backend/requirements-dev.lock
 
