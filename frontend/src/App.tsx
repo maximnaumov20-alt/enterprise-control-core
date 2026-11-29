@@ -961,7 +961,7 @@ export default function App() {
             </form>
             <form className="mfa-regenerate-form" onSubmit={disableMfa}>
               <label>Текущий пароль для отключения MFA<input type="password" autoComplete="current-password" required value={mfaDisablePassword} onChange={e => setMfaDisablePassword(e.target.value)} /></label>
-              <label>Код из приложения или recovery-код<input type="text" autoComplete="one-time-code" required value={mfaDisableCode} onChange={e => setMfaDisableCode(e.target.value)} /></label>
+              <label>Код из приложения или recovery-код<input type="text" autoComplete="off" maxLength={32} placeholder="6 цифр или recovery-код" required value={mfaDisableCode} onChange={e => setMfaDisableCode(e.target.value)} /></label>
               <button type="submit" className="danger" disabled={mfaActionLoading || !mfaDisablePassword || mfaDisableCode.trim().length < 6}>{mfaActionLoading ? "Отключение..." : "Отключить MFA"}</button>
             </form>
           </div>}
