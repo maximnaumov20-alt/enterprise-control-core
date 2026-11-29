@@ -116,6 +116,15 @@ def main() -> int:
         "_Automated AI analysis can miss defects or produce false positives. "
         "Verify every finding against the code and tests. No PR code was executed by this workflow._"
     )
+    # Re-check immediately before publishing: the PR may have advanced while the model
+    # was reviewing the diff. Never attach a result to a different or closed/draft head.
+    latest = request(pr_url, token=GH_TOKEN)
+    latest_head = latest.get("head", {}).get("sha")
+    if (latest_head != HEAD_SHA or latest.get("state") != "open"
+            or latest.get("draft") is True):
+        print("PR changed state or head during review; refusing to publish a stale result.")
+        return 0
+
     comments_url = f"{API}/repos/{REPO}/issues/{PR}/comments?per_page=100"
     comments = request(comments_url, token=GH_TOKEN)
     existing = next((c for c in comments if MARKER in c.get("body", "")), None)
