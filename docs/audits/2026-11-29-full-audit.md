@@ -465,3 +465,33 @@ On head `9f23d220a8d5fa44d7e2f83a6311131b629c18e8`:
 PRs #156, #158, #159 and #22 remain open until the combined PR passes all required checks. No dependency PR was closed based solely on individual component tests.
 
 Current repository inventory after opening #160: 14 open PRs and 143 branches. Main remains at `16bf045de4142df0c9c65d086c07798edb4a3874`; no merges were performed.
+
+---
+
+## 17. Verified repository state (2026-11-29, 11:53 UTC+07:00)
+
+This section supersedes the provisional counts and pending-check statements in sections 14–16 where they conflict. Earlier sections remain historical snapshots.
+
+### Dependency consolidation result
+- PR #160 consolidates React/React DOM 19, matching React type packages, Vite 8, `@vitejs/plugin-react` 6, TypeScript 7, Node 26 and Nginx 1.31.
+- On head `9f23d220a8d5fa44d7e2f83a6311131b629c18e8`, ECC CI run [#46226605633](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46226605633) completed successfully: backend tests, frontend build, Docker build and shell validation passed. The main-push-only archive job was skipped as expected for a pull request.
+- Security Scan run [#46226605572](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46226605572) completed successfully: Python dependency audit, frontend dependency audit and container image vulnerability scan passed.
+- PRs #156, #158, #159 and #22 were closed as superseded by #160 only after the combined stack passed both workflows. Their individual changes are represented in #160.
+- PR #155 (GitHub Actions/dependabot grouping) passed ECC CI #46226050023 and Security Scan #46226050026.
+- PR #157 (compatible Python dependency minimums) passed ECC CI #46226249716 and Security Scan #46226249742.
+
+### Current inventory
+- 10 open pull requests: #160, #157, #155, #154, #153, #148, #143, #138, #137 and #136.
+- 142 branch refs were returned by the GitHub branches API (100 on page 1 and 42 on page 2). This includes historical and closed-PR branches; it is not a count of active workstreams.
+- PR #143 remains stacked on #136 and is not independently integrated into main.
+- The default branch remains at `16bf045de4142df0c9c65d086c07798edb4a3874`. No PR was merged and no direct change was made to main.
+- The current connector supports branch listing but does not expose branch deletion. No branch was deleted; historical refs need a safe ancestry/PR dependency review before cleanup.
+
+### Remaining work and release gates
+- Obtain independent review for the security, recovery and governance changes; do not bypass the active main ruleset.
+- Retarget and validate PR #143 only after #136 is integrated, then review its final diff and checks.
+- Keep #155 and #157 separate from the frontend major-version stack; each has its own successful CI/security evidence.
+- Complete live AWS IAM/retrieval/retention and restore drills, document measured RPO/RTO, verify secret/key custody and obtain an independent security review.
+- Select and legally review a binding software licence before any commercial distribution.
+
+The repository is more orderly than at the initial audit snapshot, but successful CI on pull requests is not equivalent to a merged release or production readiness.
