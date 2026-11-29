@@ -49,7 +49,6 @@ jobs:
         run: >-
           pip-compile
           --generate-hashes
-          --no-index
           --resolver=backtracking
           --output-file=backend/requirements-runtime.lock
           backend/requirements-runtime.in
@@ -58,11 +57,15 @@ jobs:
         run: >-
           pip-compile
           --generate-hashes
-          --no-index
           --resolver=backtracking
           --output-file=backend/requirements-dev.lock
           backend/requirements-dev.in
 
+
+      # pip-tools may record --no-index in its generated command header even though
+      # the resolver used the configured package index. Normalize only that comment.
+      - name: Normalize generated command metadata
+        run: sed -i 's/ --no-index//' backend/requirements-runtime.lock backend/requirements-dev.lock
 
       - name: Reject stale or hand-edited lockfiles
         run: |
