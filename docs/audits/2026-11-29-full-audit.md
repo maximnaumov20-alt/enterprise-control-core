@@ -510,7 +510,7 @@ A fresh GitHub API inventory returned 142 branch refs, including `main`. Cross-r
 This is a provenance classification, not a deletion recommendation. A merged PR does not by itself prove that deleting its source ref is operationally harmless; closed unmerged branches may contain commits not present in main.
 
 ### Specific findings
-- The unassociated branch `ci/verify-python-lockfile-drift` is 1 commit ahead of main and changes `.github/workflows/python-dependency-locks.yml`, `.github/workflows/python-lockfiles.yml`, and the Python lockfiles. Preserve it pending a content-level comparison with the current dependency maintenance workflow.
+- The unassociated branch `ci/verify-python-lockfile-drift` is 27 commits behind main, with no ahead commits in the GitHub compare result. It has no unique commits relative to main and is a candidate for deletion after confirming no external automation depends on the ref. The current integration cannot delete branches.
 - Several closed/unmerged refs are stale or superseded. Examples include #156/#158/#159 and #22, now replaced by validated #160; #152 replaced by #153; and the original MFA component PRs #134/#141/#144/#145/#146, consolidated into #148. Their branch refs remain present.
 - Some older closed/unmerged branches have small unique diffs against current main (for example, old no-op audit, transaction rollback, frontend expired-session and API no-store branches). Do not delete these solely because their PRs are closed; confirm that their intended behavior was merged by a later PR first.
 - The available GitHub integration has no branch deletion action. No refs were deleted or force-updated.
