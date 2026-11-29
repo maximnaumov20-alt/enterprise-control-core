@@ -34,7 +34,7 @@
 - [x] Container image vulnerability scanning for unfixed critical vulnerabilities with Trivy
 - [x] Automated PostgreSQL integration coverage in Docker Compose CI (API smoke tests, tenant-backed records, and encrypted backup/restore recovery)
 - [ ] Installation and upgrade documentation
-- [x] TOTP MFA implementation in the current stacked pull-request series: encrypted secret storage, startup key validation, enrollment and login challenge lifecycle, replay prevention, one-time recovery codes, rate limiting, frontend QR/enrollment/challenge flow, and PostgreSQL concurrency/E2E coverage (PRs #141, #144, #145, #146; not yet merged into `main`)
+- [x] TOTP MFA implementation in consolidated PR #148: encrypted secret storage, startup key validation, enrollment and login challenge lifecycle, replay prevention, one-time recovery codes, rate limiting, frontend QR/enrollment/challenge flow, and PostgreSQL concurrency/E2E coverage (not yet merged into `main` or independently security-reviewed)
 - [ ] Independent security review
 
 ## Licensing and release governance
