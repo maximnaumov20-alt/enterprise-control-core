@@ -27,7 +27,7 @@ The seven required status checks are:
 - `Frontend dependency audit`
 - `Container image vulnerability scan`
 
-Do not add `archive-recovery-evidence) as a required PR check: it runs only for successful pushes to `main`, not for pull requests.
+Do not add `archive-recovery-evidence` as a required PR check: it runs only for successful pushes to `main`, not for pull requests.
 
 **Operational consequence:** a PR needs an approving review from another eligible reviewer as well as all seven checks. A PR author cannot provide independent review of their own changes. If the repository has only one active maintainer, this policy intentionally prevents self-approved merges; arrange a trusted second reviewer rather than bypassing the rule.
 
