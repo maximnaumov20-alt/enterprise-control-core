@@ -170,3 +170,26 @@ test("viewer role hides administration and is denied user-management API", async
   });
   expect(forbidden.status()).toBe(403);
 });
+
+test("administrator can disable MFA with password and a fresh authenticator code", async ({ page }) => {
+  await loginThroughUi(page, adminEmail, adminPassword, adminTotpSecret);
+  await page.getByRole("button", { name: "Безопасность и сеансы" }).click();
+  await expect(page.getByText("Включена")).toBeVisible();
+
+  await page.getByLabel("Текущий пароль для отключения MFA").fill(adminPassword);
+  await page.getByLabel("Код из приложения или recovery-код").fill(await waitForFreshTotp());
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Отключить MFA" }).click();
+
+  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+
+  const login = await rawPasswordLogin(setupRequest!, adminEmail, adminPassword);
+  expect(login.access_token).toBeTruthy();
+  const statusResponse = await setupRequest!.get(baseURL + "/api/v1/auth/mfa/status", {
+    headers: { Authorization: "Bearer " + login.access_token },
+  });
+  expect(statusResponse.ok()).toBeTruthy();
+  const status = await statusResponse.json() as { enabled: boolean; status: string };
+  expect(status.enabled).toBeFalsy();
+  expect(status.status).toBe("disabled");
+});
