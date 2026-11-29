@@ -547,3 +547,31 @@ The old branches still show small unique commit counts relative to current `main
 These seven branch refs are now **verified as functionally superseded** by current `main`. They can be included in a future stale-branch cleanup batch after checking workflow/release references. No branch deletion was performed because the available GitHub integration exposes no branch-delete operation. The unassociated `ci/verify-python-lockfile-drift` ref remains a separate candidate (27 commits behind, zero ahead) and was not deleted.
 
 This verification was source-and-test inspection only. The existing CI evidence for current `main` was not rerun because its commit did not change.
+
+
+---
+
+## 20. Additional closed-branch review (2026-11-29, follow-up)
+
+A second batch of closed/unmerged PRs was checked against the current `main` source, regression tests, workflows and documentation.
+
+### Verified as superseded by current main
+
+- **PR #85 — PostgreSQL optimistic concurrency:** the current `.github/workflows/ci.yml` contains the PostgreSQL stale-write integration scenario for all six versioned entities. PR #85 itself records that it was closed as a duplicate of merged PR #87.
+- **PRs #75 and #76 — asset optimistic locking:** current `main` has the asset version column, expected-version API contract, conditional versioned writes, stale-update conflict handling and corresponding API tests. This behavior is present in the current application and migration history.
+- **PR #71 — asset deletion/audit transaction:** current asset deletion keeps the audit write, deletion and commit in one transaction boundary; API tests cover audit-integrity failure and rollback.
+- **PRs #56 and #58 — software-license create/update transaction safety:** current API tests cover create and update integrity conflicts, rollback and absence of a partial audit event.
+- **PR #47 — no-op maintenance/software-license updates:** current tests cover unchanged maintenance updates, repeated resolution without timestamp/audit churn, and unchanged software-license updates.
+- **PR #32 — relationship/tenant boundaries:** current API tests include rejection of foreign-organization department assignments and inactive maintenance assignees, while checking that rejected changes leave records unchanged.
+- **PR #26 — trusted-proxy documentation:** current `docs/SECURITY.md` and `docs/PRODUCTION-DEPLOYMENT.md` document that the bundled gateway overwrites `X-Real-IP`, does not resolve arbitrary `X-Forwarded-For`, and requires edge throttling for upstream-proxy deployments.
+- **PR #135 — cryptography runtime dependency:** the consolidated MFA implementation in PR #148 declares `cryptography` in `backend/requirements-runtime.in` and updates the hash-locked runtime/development dependency files. This dependency is not yet in main because MFA remains unmerged; the old standalone dependency branch is superseded by the consolidated MFA PR.
+
+No additional PRs or branches were created. The existing successful main CI evidence was not rerun because main did not change.
+
+### Preserve for further review: PR #140
+
+PR #140 (`chore/verify-python-lockfiles`) contains a Python lockfile drift-verification workflow that is **not present in current main**. The main branch has the lockfile generation workflow, but the separate workflow from #140 that regenerates hashed lockfiles and rejects drift is absent from the current workflow tree.
+
+PR #140 was closed with a note that its changes were consolidated into #148. The #148 diff contains the cryptography dependency and regenerated lockfiles, but does not contain `.github/workflows/python-lockfiles.yml`. Therefore the workflow portion of #140 is not proven to have been ported. Preserve its source branch as a candidate for a narrowly scoped CI improvement; do not classify it as safe to delete yet.
+
+This is a source/diff inspection result, not a claim that the lockfile verifier has been tested on current main.
