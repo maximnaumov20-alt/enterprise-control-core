@@ -646,3 +646,18 @@ Latest PR #155 head at this update: `d6cbace26ddcb33d6b8d5b4058c6b6dd267f1043`.
 
 A verifier run [46228111116](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228111116) was in progress on the immediately preceding commit `9f1babcd3de91a9a9adbb35bdb3946345b9d0b14`; it is not evidence for the final PR head. ECC CI and Security Scan were also running on that intermediate SHA. The exact final head still requires fresh validation. Do not merge #155 until all required checks pass on the same head SHA.
 
+
+
+### Lockfile verifier: successful corrected run (2026-11-29)
+
+The corrected Python dependency lock verification completed successfully on PR #155 commit `d6cbace26ddcb33d6b8d5b4058c6b6dd267f1043`: [run 46228117866](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228117866).
+
+The successful run confirms:
+- runtime lock regeneration passed;
+- development lock regeneration passed;
+- generated command metadata normalization passed;
+- `git diff --check` and exact lockfile drift check passed;
+- clean hash-locked development dependency installation and `pip check` passed.
+
+PR #155 was subsequently advanced to `6d789f6cd8ca0f3e3be3d13f0895b336931a7e07` by a comment-only clarification in the verifier workflow. The successful lock check is therefore on the immediately preceding content SHA, not the final current PR head. ECC CI [46228117874](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228117874) and Security Scan [46228117895](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228117895) were still running on `d6cbace26ddcb33d6b8d5b4058c6b6dd267f1043` at the time of this update. Do not treat them as checks on the final head.
+
