@@ -1,4 +1,4 @@
-"""Regression tests for the AI PR reviewer's secret redaction."""
+"""Regression tests for the AI PR reviewer's redaction and comment pagination."""
 from __future__ import annotations
 
 import os
@@ -9,7 +9,7 @@ os.environ.setdefault("PR_NUMBER", "1")
 os.environ.setdefault("PR_HEAD_SHA", "0" * 40)
 os.environ.setdefault("GITHUB_TOKEN", "test-token")
 
-from scripts.ai_pr_review import redact
+from scripts.ai_pr_review import find_existing_comment, redact
 
 
 class RedactionTests(unittest.TestCase):
@@ -43,6 +43,44 @@ class RedactionTests(unittest.TestCase):
     def test_preserves_ordinary_diff_text(self):
         source = "def calculate_total(items):\n    return sum(items)\n"
         self.assertEqual(redact(source), source)
+
+
+class CommentPaginationTests(unittest.TestCase):
+    def test_finds_marker_on_later_page(self):
+        marker = "<!-- ecc-ai-review:abc123 -->"
+        first_page = [{"id": index, "body": "unrelated"} for index in range(100)]
+        second_page = [{"id": 101, "body": f"{marker}\nreview"}]
+        requested = []
+
+        def fake_fetch(url, *, token):
+            requested.append(url)
+            return first_page if "page=1" in url else second_page
+
+        found = find_existing_comment(
+            "https://api.example.test/comments?per_page=100",
+            marker,
+            fetch_page=fake_fetch,
+        )
+
+        self.assertEqual(found["id"], 101)
+        self.assertEqual(len(requested), 2)
+        self.assertIn("page=2", requested[1])
+
+    def test_stops_after_short_final_page(self):
+        requested = []
+
+        def fake_fetch(url, *, token):
+            requested.append(url)
+            return [{"id": 1, "body": "unrelated"}]
+
+        found = find_existing_comment(
+            "https://api.example.test/comments?per_page=100",
+            "<!-- missing -->",
+            fetch_page=fake_fetch,
+        )
+
+        self.assertIsNone(found)
+        self.assertEqual(len(requested), 1)
 
 
 if __name__ == "__main__":
