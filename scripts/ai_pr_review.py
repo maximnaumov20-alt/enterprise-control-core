@@ -17,6 +17,7 @@ GH_TOKEN = os.environ["GITHUB_TOKEN"]
 MODEL = os.environ.get("GITHUB_MODELS_MODEL", "openai/gpt-4.1")
 MARKER = f"<!-- ecc-ai-review:{HEAD_SHA} -->"
 MAX_DIFF_CHARS = 45000
+COMMENTS_PAGE_SIZE = 100
 
 
 def request(url: str, *, token: str, data: bytes | None = None,
@@ -55,6 +56,25 @@ def redact(text: str) -> str:
     for pattern, replacement in patterns:
         text = re.sub(pattern, replacement, text)
     return text
+
+
+def find_existing_comment(comments_url: str, marker: str, fetch_page=request):
+    """Search every issue-comment page so old marker comments cannot be duplicated."""
+    page = 1
+    while True:
+        comments = fetch_page(
+            f"{comments_url}&page={page}",
+            token=GH_TOKEN,
+        )
+        existing = next(
+            (comment for comment in comments if marker in comment.get("body", "")),
+            None,
+        )
+        if existing is not None:
+            return existing
+        if len(comments) < COMMENTS_PAGE_SIZE:
+            return None
+        page += 1
 
 
 def main() -> int:
@@ -108,8 +128,8 @@ def main() -> int:
     body = (
         f"{MARKER}\n"
         "## ECC AI code review\n\n"
-        f"**Reviewed commit:** \x60{HEAD_SHA}\x60  \n"
-        f"**Model:** \x60{MODEL}\x60 via GitHub Models  \n"
+        f"**Reviewed commit:** `{HEAD_SHA}`  \n"
+        f"**Model:** `{MODEL}` via GitHub Models  \n"
         "**Status:** Comment only. This is not an approval and does not satisfy the independent-review rule.\n\n"
         f"{review}\n\n"
         "---\n"
@@ -125,9 +145,8 @@ def main() -> int:
         print("PR changed state or head during review; refusing to publish a stale result.")
         return 0
 
-    comments_url = f"{API}/repos/{REPO}/issues/{PR}/comments?per_page=100"
-    comments = request(comments_url, token=GH_TOKEN)
-    existing = next((c for c in comments if MARKER in c.get("body", "")), None)
+    comments_url = f"{API}/repos/{REPO}/issues/{PR}/comments?per_page={COMMENTS_PAGE_SIZE}"
+    existing = find_existing_comment(comments_url, MARKER)
     data = json.dumps({"body": body}).encode("utf-8")
     if existing:
         request(f"{API}/repos/{REPO}/issues/comments/{existing['id']}",
