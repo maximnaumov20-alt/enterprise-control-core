@@ -412,3 +412,25 @@ This addendum records changes made after the audit snapshot above. It does not r
 - Real-host scheduling, live S3/IAM retrieval, immutable retention, measured RPO/RTO, key custody and independent security review remain unverified.
 
 The earlier sections remain valid as a dated snapshot of main and the PR inventory at the time they were inspected. Use this follow-up section for the subsequent PR/CI status only.
+
+
+---
+
+## 14. Repository hygiene update (2026-11-29, follow-up)
+
+The initial audit inventory reported 24 open pull requests. The follow-up cleanup consolidated compatible Dependabot changes and closed superseded PRs only after their replacement branches passed current checks.
+
+### Dependency PR consolidation
+- [PR #155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155) combines GitHub Actions updates from #10, #11, #12, #13 and #15, and adds Dependabot grouping for GitHub Actions, Docker, and compatible pip/npm minor/patch updates. ECC CI #46226050023 and Security Scan #46226050026 passed on head `feea79acb5123d891c31a3656a64926cdaad6feb`. Superseded PRs #10, #11, #12, #13 and #15 were closed.
+- [PR #156](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/156) combines frontend Node and Nginx image updates from #7 and #8. ECC CI #46226074003 and Security Scan #46226073941 passed on head `e18f82ef7054f8ef9aaadf8b0404558f9f374c52`. Superseded PRs #7 and #8 were closed.
+- [PR #157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157) combines Python minimum-version updates from #16, #19, #21, #23 and #24. Existing hash-pinned runtime/dev lockfiles were checked and already contain the exact proposed versions. ECC CI #46226249716 and Security Scan #46226249742 passed on head `a75e5ffd016f570d3ce32bcc0d3db9888e82c732`. Superseded PRs #16, #19, #21, #23 and #24 were closed.
+- [PR #158](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/158) combines React and React DOM 19 updates from #14 and #20, aligning runtime packages and type packages. ECC CI #46226294161 and Security Scan #46226294117 passed on head `c1414458e2252a4c3ef5522c8c89c33eaf1b85a1`. Superseded PRs #14 and #20 were closed.
+- [PR #159](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/159) combines Vite 8 and React plugin 6 from #17 and #18 because plugin 6 requires Vite 8. Security Scan #46226338600 passed on head `29f80de749d7de92de6eb899053840a5412d6a76`; ECC CI #46226338577 was still running when this addendum was written. PRs #17 and #18 remain open until final CI success.
+
+### Current inventory and limits
+- Open PR count is now 15, down from the initial 24 in this audit snapshot. This includes the five consolidated dependency PRs #155–#159 and the core security/recovery/governance PRs.
+- The remaining standalone TypeScript 7 major upgrade (#22) is intentionally not combined with other major upgrades; it needs separate compatibility review.
+- The repository currently has 154 branches. No branch was deleted: the available GitHub integration exposes no branch-deletion operation, and deleting branches without a verified ancestry/PR-dependency review would risk losing unique work.
+- Review records for the active core and consolidation PRs still show no independent submitted approval. The active `Protect main` ruleset remains the final integration gate.
+
+This update does not imply that any PR has been merged. All changes remain on review branches; `main` is unchanged.
