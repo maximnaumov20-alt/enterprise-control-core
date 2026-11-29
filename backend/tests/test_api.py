@@ -283,10 +283,15 @@ def test_in_memory_login_rate_limiter_prunes_expired_client_buckets(
     assert len(limiter._buckets) == 256
 
     clock["now"] += 61
+    # Cleanup is intentionally amortized across 256 checks.
+    for index in range(255):
+        assert limiter.check(f"fresh-{index}") is None
     assert limiter.check("fresh-client") is None
 
     # Expired client entries must not accumulate for the worker's lifetime.
-    assert list(limiter._buckets) == ["fresh-client"]
+    assert not any(key.startswith("client-") for key in limiter._buckets)
+    assert len(limiter._buckets) == 256
+    assert limiter._buckets["fresh-client"][1] > clock["now"]
 
 
 def test_authentication_required_for_assets(client: TestClient) -> None:
