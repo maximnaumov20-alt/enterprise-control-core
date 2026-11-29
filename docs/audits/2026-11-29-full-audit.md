@@ -631,3 +631,18 @@ New workflow attempts appeared for intermediate commit `d02d833e1e76c2290a4c871d
 
 These attempts predate the final lockfile-header commits in the PR head and therefore do not validate the latest SHA. A fresh run against the exact latest head is still required. Earlier green CI/security results on older SHAs remain historical only.
 
+
+
+### Lockfile verifier follow-up: preserve package-index resolution (2026-11-29)
+
+The next verifier attempt [46228057256](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228057256) exposed a second issue: explicitly passing `--no-index` prevented pip-tools from resolving declared FastAPI requirements from the package index. This was a workflow configuration mistake, not an application dependency conflict.
+
+Corrective changes are now on PR #155:
+- Removed explicit `--no-index` from both the dependency-lock generator and verifier commands so package resolution can use the configured index.
+- Kept a narrowly scoped normalization step in the verifier to remove the unexpected `--no-index` token from pip-tools' generated command-comment header only. It does not alter dependency versions or hashes.
+- Restored both tracked lockfile headers to the generator's non-`--no-index` command form.
+
+Latest PR #155 head at this update: `d6cbace26ddcb33d6b8d5b4058c6b6dd267f1043`.
+
+A verifier run [46228111116](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46228111116) was in progress on the immediately preceding commit `9f1babcd3de91a9a9adbb35bdb3946345b9d0b14`; it is not evidence for the final PR head. ECC CI and Security Scan were also running on that intermediate SHA. The exact final head still requires fresh validation. Do not merge #155 until all required checks pass on the same head SHA.
+
