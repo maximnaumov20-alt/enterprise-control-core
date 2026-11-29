@@ -601,4 +601,13 @@ Previous successful checks on PR #155's earlier head do not validate this new re
 
 Closed PR #9 only changes the API image base from `python:3.12-slim` to `python:3.15-slim`. This update was not included in the validated dependency consolidation. It remains deferred: a newer interpreter base must not be adopted solely because Dependabot proposed it; runtime compatibility, image availability and the full backend/database test matrix need explicit validation first. Keep the current Python base unchanged for now.
 
+The first verifier run on `75028f036b2151ed8625c768b705f6c147db8fce` failed at the drift check because the tracked lockfile command headers still contained `--no-index`, while the generator command did not. Both lockfile headers have now been aligned with the generator, and the redundant normalization step was removed.
+
+The corrected PR #155 head is `25dbb73d78fd4ef468d78c562b1df82a8f0c2b69`. Fresh runs were started for this exact SHA:
+- ECC CI: [46227536872](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536872)
+- Python dependency lock verification: [46227536873](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536873)
+- ECC Security Scan: [46227536874](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536874)
+
+These corrected runs were still in progress at the time of this audit update. The earlier failed verifier run is retained as evidence of the defect and is not being hidden or treated as a pass.
+
 No changes to `main` were made. No branches were deleted and no PRs were merged.
