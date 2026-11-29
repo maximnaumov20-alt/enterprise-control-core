@@ -495,3 +495,30 @@ This section supersedes the provisional counts and pending-check statements in s
 - Select and legally review a binding software licence before any commercial distribution.
 
 The repository is more orderly than at the initial audit snapshot, but successful CI on pull requests is not equivalent to a merged release or production readiness.
+
+---
+
+## 18. Branch inventory review (2026-11-29, follow-up)
+
+A fresh GitHub API inventory returned 142 branch refs, including `main`. Cross-referencing branch names against 158 pull requests (open and closed) produced this classification for non-main refs:
+
+- 10 refs belong to currently open PRs.
+- 97 refs belong to branches whose PRs were merged.
+- 33 refs belong to closed, unmerged PRs.
+- 1 ref (`ci/verify-python-lockfile-drift`) has no matching PR in the retrieved PR history.
+
+This is a provenance classification, not a deletion recommendation. A merged PR does not by itself prove that deleting its source ref is operationally harmless; closed unmerged branches may contain commits not present in main.
+
+### Specific findings
+- The unassociated branch `ci/verify-python-lockfile-drift` is 1 commit ahead of main and changes `.github/workflows/python-dependency-locks.yml`, `.github/workflows/python-lockfiles.yml`, and the Python lockfiles. Preserve it pending a content-level comparison with the current dependency maintenance workflow.
+- Several closed/unmerged refs are stale or superseded. Examples include #156/#158/#159 and #22, now replaced by validated #160; #152 replaced by #153; and the original MFA component PRs #134/#141/#144/#145/#146, consolidated into #148. Their branch refs remain present.
+- Some older closed/unmerged branches have small unique diffs against current main (for example, old no-op audit, transaction rollback, frontend expired-session and API no-store branches). Do not delete these solely because their PRs are closed; confirm that their intended behavior was merged by a later PR first.
+- The available GitHub integration has no branch deletion action. No refs were deleted or force-updated.
+
+### Cleanup policy
+1. Keep all 10 open-PR refs.
+2. For 97 merged-PR refs, consider routine deletion only after checking no workflow/release automation references the branch.
+3. For 33 closed/unmerged refs, compare their unique commits and changed files against main and replacement PRs; preserve any unported behavior.
+4. Review the one unassociated dependency-workflow branch before deciding whether to open a PR or retire it.
+
+No changes to `main` were made during this inventory review.
