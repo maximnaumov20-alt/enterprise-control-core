@@ -260,6 +260,10 @@ export const api = {
     request<MFARecoveryCodesResponse>("/api/v1/auth/mfa/recovery-codes/regenerate", {
       method: "POST", body: JSON.stringify({ current_password, code })
     }),
+  disableMfa: (current_password: string, code: string) =>
+    request<{ status: "disabled"; sessions_revoked: boolean }>("/api/v1/auth/mfa/disable", {
+      method: "POST", body: JSON.stringify({ current_password, code })
+    }),
   me: () => request<CurrentUser>("/api/v1/auth/me"),
   logout: () => request<{ status: string; revoked_sessions: string }>("/api/v1/auth/logout", { method: "POST" }),
   logoutAll: () => request<{ status: string; revoked_sessions: string }>("/api/v1/auth/logout-all", { method: "POST" }),
