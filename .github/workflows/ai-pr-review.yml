@@ -8,6 +8,7 @@ permissions:
   contents: read
   pull-requests: read
   issues: write
+  models: read
 
 concurrency:
   group: ecc-ai-review-${{ github.event.pull_request.number }}
@@ -26,18 +27,11 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
-      - name: Explain missing API key
-        if: ${{ secrets.OPENAI_API_KEY == '' }}
-        run: |
-          echo "::warning::AI review is not configured. Add OPENAI_API_KEY as a repository Actions secret to enable model-based reviews."
-
       - name: Run AI review and publish a comment
-        if: ${{ secrets.OPENAI_API_KEY != '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          OPENAI_REVIEW_MODEL: gpt-6.2-astra
+          GITHUB_MODELS_MODEL: openai/gpt-4.1
         run: python scripts/ai_pr_review.py
