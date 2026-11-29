@@ -522,3 +522,28 @@ This is a provenance classification, not a deletion recommendation. A merged PR 
 4. Review the one unassociated dependency-workflow branch before deciding whether to open a PR or retire it.
 
 No changes to `main` were made during this inventory review.
+
+
+---
+
+## 19. Closed-branch salvage verification (2026-11-29, follow-up)
+
+The seven previously flagged closed/unmerged PR branches were compared with the current `main` and their original PR diffs were inspected. Their intended behavior is already represented in current `main`; none needs a new recovery PR.
+
+| Closed PR | Intended change | Verification against current `main` |
+|---|---|---|
+| [#105](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/105) | Preserve department/employee deletion audit snapshots | Both delete handlers persist entity details; API tests assert the snapshots and failed-delete audit behavior. |
+| [#131](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/131) | Display expired authentication sessions accurately | Frontend derives expired/revoked/active status from `expires_at` and `revoked_at`, and suppresses revoke actions for expired/revoked sessions. |
+| [#45](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/45) | Avoid audit events for unchanged employee updates | Employee update filters unchanged values; `test_noop_employee_update_does_not_create_audit_event` is present in main tests. |
+| [#49](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/49) | Avoid audit events for unchanged user updates | User update filters unchanged values and returns without writing an audit event when no effective changes remain. |
+| [#69](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/69) | Roll back password changes if audit persistence fails | Password hash and token version update are in the same transaction as the audit write; integrity failure triggers rollback and HTTP 409. |
+| [#52](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/52) | Return a conflict when deleting a referenced asset | Main checks maintenance references before deletion and returns HTTP 409; a regression test confirms the asset remains and no delete audit event is written. |
+| [#106](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/106) | Prevent API response caching | Middleware sets `Cache-Control: no-store` and `Pragma: no-cache` for `/api/`; tests cover successful, unauthorized, not-found and validation responses while leaving `/health` unchanged. |
+
+The old branches still show small unique commit counts relative to current `main` because they diverged from older base commits. That does not mean their features are missing: the current source and regression tests provide direct evidence that the behavior was subsequently implemented. No cherry-pick or replacement PR was created.
+
+### Branch cleanup decision
+
+These seven branch refs are now **verified as functionally superseded** by current `main`. They can be included in a future stale-branch cleanup batch after checking workflow/release references. No branch deletion was performed because the available GitHub integration exposes no branch-delete operation. The unassociated `ci/verify-python-lockfile-drift` ref remains a separate candidate (27 commits behind, zero ahead) and was not deleted.
+
+This verification was source-and-test inspection only. The existing CI evidence for current `main` was not rerun because its commit did not change.
