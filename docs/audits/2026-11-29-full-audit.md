@@ -606,7 +606,7 @@ The first verifier run on `75028f036b2151ed8625c768b705f6c147db8fce` failed at t
 The corrected PR #155 head is `25dbb73d78fd4ef468d78c562b1df82a8f0c2b69`. Fresh runs were started for this exact SHA:
 - ECC CI: [46227536872](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536872)
 - Python dependency lock verification: [46227536873](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536873)
-- ECC Security Scan: [46227536874](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536874)
+- ECC Security Scan: [46227536878](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46227536874)
 
 These corrected runs were still in progress at the time of this audit update. The earlier failed verifier run is retained as evidence of the defect and is not being hidden or treated as a pass.
 
