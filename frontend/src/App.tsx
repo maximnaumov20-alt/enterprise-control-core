@@ -77,6 +77,8 @@ export default function App() {
   const [mfaEnrollmentPassword, setMfaEnrollmentPassword] = useState("");
   const [mfaCurrentPassword, setMfaCurrentPassword] = useState("");
   const [mfaRegenerateCode, setMfaRegenerateCode] = useState("");
+  const [mfaDisablePassword, setMfaDisablePassword] = useState("");
+  const [mfaDisableCode, setMfaDisableCode] = useState("");
   const [mfaActionLoading, setMfaActionLoading] = useState(false);
   const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
   const [section, setSection] = useState<"assets" | "software" | "maintenance" | "employees" | "users" | "audit" | "security">("assets");
@@ -228,6 +230,28 @@ export default function App() {
       setNotice("Recovery-коды перевыпущены. Старые коды больше не действуют. Войдите повторно.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось перевыпустить recovery-коды");
+    } finally { setMfaActionLoading(false); }
+  }
+
+  async function disableMfa(event: FormEvent) {
+    event.preventDefault();
+    if (!window.confirm("Отключить MFA? Это завершит все активные сеансы, и для следующего входа потребуется только пароль.")) return;
+    setMfaActionLoading(true);
+    setError("");
+    try {
+      await api.disableMfa(mfaDisablePassword, mfaDisableCode.trim());
+      setMfaDisablePassword("");
+      setMfaDisableCode("");
+      setMfaRecoveryCodes([]);
+      setMfaEnrollment(null);
+      setMfaStatus({ status: "disabled", enabled: false, recovery_codes_remaining: 0 });
+      setAccessToken(null);
+      setToken(null);
+      setCurrentUser(null);
+      resetForm();
+      setNotice("MFA отключена. Все активные сеансы завершены. Войдите повторно.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось отключить MFA");
     } finally { setMfaActionLoading(false); }
   }
 
@@ -934,6 +958,11 @@ export default function App() {
               <label>Текущий пароль<input type="password" autoComplete="current-password" required value={mfaCurrentPassword} onChange={e => setMfaCurrentPassword(e.target.value)} /></label>
               <label>Новый код из приложения<input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={mfaRegenerateCode} onChange={e => setMfaRegenerateCode(e.target.value)} /></label>
               <button type="submit" className="primary" disabled={mfaActionLoading || mfaRegenerateCode.length !== 6 || !mfaCurrentPassword}>{mfaActionLoading ? "Перевыпуск..." : "Перевыпустить recovery-коды"}</button>
+            </form>
+            <form className="mfa-regenerate-form" onSubmit={disableMfa}>
+              <label>Текущий пароль для отключения MFA<input type="password" autoComplete="current-password" required value={mfaDisablePassword} onChange={e => setMfaDisablePassword(e.target.value)} /></label>
+              <label>Код из приложения или recovery-код<input type="text" autoComplete="one-time-code" required value={mfaDisableCode} onChange={e => setMfaDisableCode(e.target.value)} /></label>
+              <button type="submit" className="danger" disabled={mfaActionLoading || !mfaDisablePassword || mfaDisableCode.trim().length < 6}>{mfaActionLoading ? "Отключение..." : "Отключить MFA"}</button>
             </form>
           </div>}
           {mfaRecoveryCodes.length > 0 && <div className="mfa-recovery-panel">
