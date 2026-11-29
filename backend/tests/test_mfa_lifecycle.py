@@ -112,6 +112,10 @@ def test_enrollment_requires_confirmation_and_returns_recovery_codes_once(client
     assert confirmed.status_code == 200
     codes = confirmed.json()["recovery_codes"]
     assert len(codes) == 10
+    assert all(
+        len(code) == 32 and all(char in "0123456789ABCDEF" for char in code)
+        for code in codes
+    )
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
     challenge = login(client).json()["challenge_token"]
     fresh_login = client.post("/api/v1/auth/mfa/challenge/verify", json={
@@ -309,6 +313,10 @@ def test_recovery_code_regeneration_rotates_codes_and_revokes_sessions(client: T
     assert regenerated.status_code == 200
     new_codes = regenerated.json()["recovery_codes"]
     assert len(new_codes) == 10
+    assert all(
+        len(code) == 32 and all(char in "0123456789ABCDEF" for char in code)
+        for code in new_codes
+    )
     assert old_code not in new_codes
     assert regenerated.json()["sessions_revoked"] is True
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
