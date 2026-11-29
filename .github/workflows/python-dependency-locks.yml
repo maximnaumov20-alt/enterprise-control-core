@@ -36,8 +36,8 @@ jobs:
 
       - name: Compile runtime and development locks
         run: |
-          pip-compile --resolver=backtracking --generate-hashes --no-index --output-file=backend/requirements-runtime.lock backend/requirements-runtime.in
-          pip-compile --resolver=backtracking --generate-hashes --no-index --output-file=backend/requirements-dev.lock backend/requirements-dev.in
+          pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-runtime.lock backend/requirements-runtime.in
+          pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-dev.lock backend/requirements-dev.in
 
       - name: Create or update dependency-lock pull request
         uses: peter-evans/create-pull-request@v8
