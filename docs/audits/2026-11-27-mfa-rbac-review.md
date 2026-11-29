@@ -24,22 +24,22 @@ This was a source review only. No tests were run in this review, and this docume
 - User, asset, department, employee, maintenance, software-license and audit-event routes inspected apply organization filters or validate same-organization references.
 - RBAC tests exercise representative editor and viewer permissions. Tenant-isolation tests exist separately in PR #151.
 
-## Finding: session-less JWTs remain accepted
+## Historical finding: session-less JWTs were accepted (fixed in the current PR head)
 
-**Classification:** hardening risk / compatibility behavior; not demonstrated as an externally exploitable path in the current login flow.
+**Baseline:** this finding was confirmed on the originally reviewed commit `7dafa3f11a58ba4a5477a6b27981b019e7ffa97b`.
 
-In `backend/app/main.py`, `create_access_token(user, session_id=None)` permits creating a token without a session ID. In `get_current_user`, session validation runs only when the decoded token contains `sid`. A correctly signed, unexpired token without `sid` therefore passes user-active and token-version checks without consulting `AuthSession`.
+**Status on PR #148 head `ac83081138bfb8f42b0211728e16c72cc568e5d4`: FIXED.**
 
-The current password-login path and MFA challenge-verification path both create an `AuthSession` and pass its ID to `create_access_token`. The reviewed production issuance paths therefore use session-bound tokens. However, the optional parameter and conditional validation preserve a session-less-token compatibility path; existing legacy tokens minted before session enforcement could remain valid until expiry and would not be individually revocable through the session table.
+The current implementation now enforces session-bound access tokens:
 
-**Recommended remediation:**
-1. Decide whether legacy session-less tokens must remain supported.
-2. If not, require a non-empty `sid` in `get_current_user` and remove the default from `create_access_token`.
-3. Update test fixtures that currently mint session-less tokens so they create a matching synthetic `AuthSession`.
-4. Add a regression test proving a signed token without `sid` is rejected, plus tests for wrong-user and wrong-organization session IDs.
-5. If compatibility is required, define a bounded migration window and a hard cutoff; do not silently retain indefinite session-less acceptance.
+- `create_access_token(user, session_id: str)` requires a non-empty session ID and always writes it as the `sid` claim.
+- `get_current_user` rejects a missing or empty `sid` before loading the user.
+- The referenced `AuthSession` must exist and match the authenticated user's ID, organization ID and token version; it must also be unrevoked and unexpired.
+- `backend/tests/test_api.py::test_access_token_without_session_id_is_rejected` constructs a correctly signed legacy-shaped token without `sid` and verifies that the API returns HTTP 401.
 
-No code change was made for this finding because removing the compatibility path affects authentication fixtures and may affect deployments with previously issued tokens. It should be addressed as a deliberate auth migration, not an incidental edit.
+The earlier recommendation to remove the optional session-less-token path has therefore been implemented in this branch. This is an intentional compatibility cutoff: legacy tokens without `sid` are rejected and clients must authenticate again after deploying the change. The finding is closed for this reviewed head; it must not be carried forward as an unresolved current-code defect.
+
+This verification is a source-and-regression-test review of the stated PR head. It does not replace an independent security review or prove every authentication path is defect-free.
 
 ## Remaining verification
 
@@ -49,6 +49,15 @@ No code change was made for this finding because removing the compatibility path
 - Reverse-proxy trust and rate-limit identity depend on deployment configuration. The application reads `X-Real-IP`; the reviewed deployment configuration must continue to ensure the trusted gateway overwrites client-supplied values and the API is not exposed around that gateway.
 - External penetration testing, independent-host backup restoration, production rollout and licensing/IP review remain outstanding.
 
-## CI state at review time
+## CI state on the follow-up head — 2026-11-29
 
-The consolidated PR head had no associated workflow runs or commit statuses when checked. Earlier successful CI runs on PR #151's separate head do not validate this consolidated commit.
+The earlier statement that no workflow runs were visible refers to the historical baseline commit `7dafa3f11a58ba4a5477a6b27981b019e7ffa97b`. It is superseded for the current PR #148 head `ac83081138bfb8f42b0211728e16c72cc568e5d4`.
+
+All four current-head workflows completed successfully:
+
+- [ECC CI #46269699567](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46269699567) — success.
+- [ECC Security Scan #46269699542](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46269699542) — success.
+- [Frontend browser E2E #46269699548](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46269699548) — success.
+- [MFA PostgreSQL concurrency #46269699560](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46269699560) — success.
+
+These runs validate the current PR head only for the checks they execute. They do not establish independent approval, live infrastructure readiness, or production acceptance.
