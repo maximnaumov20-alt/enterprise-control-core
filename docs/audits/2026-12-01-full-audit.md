@@ -197,26 +197,26 @@ Reviewed the current main branch and relevant files, including:
 
 **Action:** Add focused tests for API client behavior, role-sensitive controls, MFA enrollment/challenge/recovery flows, session expiry and failure states. Keep browser E2E for critical user journeys and avoid duplicating tests that already exist in other workflows.
 
-### F-12 — MFA audit-failure rollback coverage is incomplete on main
+### F-12 — MFA audit-failure rollback coverage is awaiting merge and request-boundary verification
 
 **Severity:** Low verification gap  
-**Status:** Confirmed current-main coverage gap; candidate test is open in PR #222  
-**Evidence:** PR #222 adds a test for MFA disablement when audit persistence fails. The test explicitly calls `session.rollback()` after the simulated exception. It does not itself prove the full FastAPI request dependency teardown behavior, and equivalent audit-failure tests for enrollment confirmation and recovery-code regeneration are not yet present in main.
+**Status:** Expanded candidate coverage in PR #222; not yet in main  
+**Evidence:** PR #222 now adds three audit-write failure tests: MFA disablement, enrollment confirmation and recovery-code regeneration. Each explicitly calls `session.rollback()` after the simulated exception and then checks persisted credential, recovery-code, TOTP counter, token-version and session-revocation state as applicable. The tests do not independently prove FastAPI dependency teardown behavior.
 
-**Risk:** Transaction atomicity is central to MFA lifecycle operations. The existing test proves rollback when the session is rolled back, but does not cover every lifecycle path or the request-level exception boundary.
+**Risk:** Transaction atomicity is central to MFA lifecycle operations. The tests exercise all three mutation paths but rely on an explicit rollback call rather than proving the actual request/session exception boundary.
 
-**Action:** After PR #222 is reviewed and merged under repository policy, add targeted tests for confirmation and recovery-code regeneration. Add an API-level test for request/session teardown rollback if the dependency boundary is relied upon as the guarantee. Assert credential state, recovery-code state, TOTP counter, token version and persisted session revocation.
+**Action:** Merge PR #222 only after required checks and independent approval. Consider a focused API/dependency-level test if the session teardown behavior is intended to be the formal rollback guarantee. Do not describe the test-only PR as production behavior change.
 
 
-### F-13 — Open issue tracker contains obsolete implementation and governance snapshots
+### F-13 — Open issue tracker contained obsolete implementation and governance snapshots
 
 **Severity:** Low/Medium project-governance risk  
-**Status:** Confirmed  
-**Evidence:** Open issue #139 still treats PR #148 as the active MFA implementation and repeats old acceptance items, although the current MFA implementation was delivered through PRs #192–#205 and additional PostgreSQL validation landed in #207 and #209. Open issue #142 still reports 10 open PRs and a November 29 main SHA, while the current audit found a different main baseline and only PR #222 open before this audit's own PR was created.
+**Status:** Corrected in this PR; keep the tracker current as PRs change  
+**Evidence:** Issues #139 and #142 contained obsolete PR #148 implementation references, old acceptance gates and a stale November 29 branch/PR inventory. Both issues were rewritten: #139 now records the merged MFA implementation and remaining operational acceptance gates; #142 is the canonical governance/release-readiness tracker with current PR #222/#223 state and outstanding blockers.
 
-**Risk:** The issue tracker can send future work toward archived branches, duplicate already-completed tasks and misstate the current merge queue.
+**Risk:** The issue tracker can drift again as PRs merge or new acceptance evidence becomes available.
 
-**Action:** Reconcile #139 and #142 against current main and current PRs. Close or rewrite them only after preserving any still-valid acceptance gates; keep one canonical current governance tracker and avoid maintaining competing status snapshots.
+**Action:** Maintain #142 as the single current governance tracker. Update it only when the main SHA, open PR queue or release blockers materially change; avoid duplicating a second status snapshot in other issues.
 
 ## Areas reviewed with no confirmed defect in this pass
 
