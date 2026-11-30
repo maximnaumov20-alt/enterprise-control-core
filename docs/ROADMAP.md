@@ -73,7 +73,7 @@ See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audi
 
 
 
-## Current-main integration notes (2026-11-30, PRs #199–#205)
+## Current-main integration notes (2026-11-30, PRs #199–#207)
 
 - PR #199 corrected status/security documentation after recovery primitives were merged.
 - PR #200 added tenant-scoped recovery-code issuance: Argon2 hashes are persisted, plaintext codes are returned once, and replacement is serialized with row locking.
