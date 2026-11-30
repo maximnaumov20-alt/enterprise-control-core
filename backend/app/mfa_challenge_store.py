@@ -3,11 +3,12 @@
 Callers own the transaction. Verification of TOTP/recovery-code material happens
 before these helpers; successful consumption is enforced by conditional updates.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import case, update
+from sqlalchemy import case, or_, update
 from sqlalchemy.orm import Session
 
 from app.main import MfaLoginChallenge, MfaRecoveryCode
@@ -29,9 +30,15 @@ def record_challenge_failure(
     challenge_id: str,
     now: datetime,
 ) -> bool:
-    """Atomically count one failed proof and lock the challenge at the limit."""
+    """Count a failed proof atomically; an expired temporary lock starts a new window."""
     _aware(now, "now")
-    next_attempts = MfaLoginChallenge.attempts + 1
+    lock_expired = MfaLoginChallenge.locked_until.is_not(None) & (
+        MfaLoginChallenge.locked_until <= now
+    )
+    next_attempts = case(
+        (lock_expired, 1),
+        else_=MfaLoginChallenge.attempts + 1,
+    )
     result = session.execute(
         update(MfaLoginChallenge)
         .where(
@@ -40,14 +47,23 @@ def record_challenge_failure(
             MfaLoginChallenge.user_id == user_id,
             MfaLoginChallenge.consumed_at.is_(None),
             MfaLoginChallenge.expires_at > now,
-            MfaLoginChallenge.attempts < MAX_CHALLENGE_ATTEMPTS,
-            (MfaLoginChallenge.locked_until.is_(None) | (MfaLoginChallenge.locked_until <= now)),
+            or_(
+                MfaLoginChallenge.attempts < MAX_CHALLENGE_ATTEMPTS,
+                lock_expired,
+            ),
+            (
+                MfaLoginChallenge.locked_until.is_(None)
+                | (MfaLoginChallenge.locked_until <= now)
+            ),
         )
         .values(
             attempts=next_attempts,
             locked_until=case(
-                (next_attempts >= MAX_CHALLENGE_ATTEMPTS, now + timedelta(seconds=CHALLENGE_LOCK_SECONDS)),
-                else_=MfaLoginChallenge.locked_until,
+                (
+                    next_attempts >= MAX_CHALLENGE_ATTEMPTS,
+                    now + timedelta(seconds=CHALLENGE_LOCK_SECONDS),
+                ),
+                else_=None,
             ),
         )
         .execution_options(synchronize_session=False)
@@ -63,8 +79,11 @@ def consume_login_challenge(
     challenge_id: str,
     now: datetime,
 ) -> bool:
-    """Atomically consume a valid, unlocked challenge exactly once."""
+    """Atomically consume a valid challenge after any temporary lock has expired."""
     _aware(now, "now")
+    lock_expired = MfaLoginChallenge.locked_until.is_not(None) & (
+        MfaLoginChallenge.locked_until <= now
+    )
     result = session.execute(
         update(MfaLoginChallenge)
         .where(
@@ -73,8 +92,14 @@ def consume_login_challenge(
             MfaLoginChallenge.user_id == user_id,
             MfaLoginChallenge.consumed_at.is_(None),
             MfaLoginChallenge.expires_at > now,
-            MfaLoginChallenge.attempts < MAX_CHALLENGE_ATTEMPTS,
-            (MfaLoginChallenge.locked_until.is_(None) | (MfaLoginChallenge.locked_until <= now)),
+            or_(
+                MfaLoginChallenge.attempts < MAX_CHALLENGE_ATTEMPTS,
+                lock_expired,
+            ),
+            (
+                MfaLoginChallenge.locked_until.is_(None)
+                | (MfaLoginChallenge.locked_until <= now)
+            ),
         )
         .values(consumed_at=now)
         .execution_options(synchronize_session=False)
