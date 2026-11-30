@@ -1,4 +1,6 @@
 from collections.abc import Generator
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,8 +11,8 @@ from sqlalchemy.pool import StaticPool
 
 from app import main
 from app.main import (
-    Base, Organization, User, UserRole, app, create_access_token, get_session,
-    password_hash,
+    AuthSession, Base, Organization, User, UserRole, app, create_access_token,
+    get_session, password_hash,
 )
 
 
@@ -57,7 +59,23 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
         }
         session.add_all(users.values())
         session.commit()
-        tokens = {name: create_access_token(user) for name, user in users.items()}
+        now = datetime.now(timezone.utc)
+        auth_sessions = {
+            name: AuthSession(
+                id=str(uuid4()),
+                organization_id=user.organization_id,
+                user_id=user.id,
+                token_version=user.token_version,
+                expires_at=now + timedelta(minutes=main.ACCESS_TOKEN_MINUTES),
+            )
+            for name, user in users.items()
+        }
+        session.add_all(auth_sessions.values())
+        session.commit()
+        tokens = {
+            name: create_access_token(user, auth_sessions[name].id)
+            for name, user in users.items()
+        }
 
     def override_get_session():
         with TestingSessionLocal() as session:
@@ -78,6 +96,52 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
 
 def use_role(client: TestClient, role: str) -> None:
     client.headers.update({"Authorization": f"Bearer {client.app.state.test_tokens[role]}"})
+
+
+def test_legacy_access_token_without_session_id_is_rejected(client: TestClient) -> None:
+    token = client.app.state.test_tokens["admin"]
+    payload = main.jwt.decode(
+        token,
+        main.SECRET_KEY,
+        algorithms=["HS256"],
+        issuer="ecc-api",
+        audience="ecc-client",
+    )
+    payload.pop("sid")
+    legacy_token = main.jwt.encode(payload, main.SECRET_KEY, algorithm="HS256")
+
+    response = client.get(
+        "/api/v1/assets",
+        headers={"Authorization": f"Bearer {legacy_token}"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_access_token_cannot_borrow_another_users_session(client: TestClient) -> None:
+    admin_payload = main.jwt.decode(
+        client.app.state.test_tokens["admin"],
+        main.SECRET_KEY,
+        algorithms=["HS256"],
+        issuer="ecc-api",
+        audience="ecc-client",
+    )
+    editor_payload = main.jwt.decode(
+        client.app.state.test_tokens["editor"],
+        main.SECRET_KEY,
+        algorithms=["HS256"],
+        issuer="ecc-api",
+        audience="ecc-client",
+    )
+    admin_payload["sid"] = editor_payload["sid"]
+    mismatched_token = main.jwt.encode(admin_payload, main.SECRET_KEY, algorithm="HS256")
+
+    response = client.get(
+        "/api/v1/assets",
+        headers={"Authorization": f"Bearer {mismatched_token}"},
+    )
+
+    assert response.status_code == 401
 
 
 def test_health_endpoint(client: TestClient) -> None:
