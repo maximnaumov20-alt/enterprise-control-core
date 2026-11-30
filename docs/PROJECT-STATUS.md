@@ -56,4 +56,4 @@ No new numeric readiness percentage is assigned in this documentation-only refre
 
 ## Branch hygiene
 
-The PR #148 archive branch is intentionally retained for selective extraction only. The merged PR #205 source branch was absent from the latest branch inventory. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.
+The PR #148 archive branch is intentionally retained for selective extraction only. The merged PR #207 source branch remains in the remote branch inventory because the available GitHub connector does not expose a branch-delete operation. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.
