@@ -38,7 +38,8 @@
 - [x] Container image vulnerability scanning for unfixed critical vulnerabilities with Trivy
 - [x] Automated PostgreSQL integration coverage in Docker Compose CI (API smoke tests, tenant-backed records, and encrypted backup/restore recovery)
 - [ ] Installation and upgrade documentation
-- [ ] Integrate and operationally accept optional TOTP MFA with encrypted secrets, replay prevention and one-time recovery codes (implementation and automated tests are in open [PR #148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148); not yet in `main`; key provisioning/rotation, independent review and controlled deployment validation remain)
+- [x] Add isolated TOTP primitives, encrypted per-user secret storage, tenant-scoped MFA credential schema and atomic replay-counter persistence (PRs #192–#195; automated unit/schema tests are in `main`)
+- [ ] Complete MFA enrollment and login integration, one-time recovery codes, rate limiting, key provisioning/rotation, independent review and controlled deployment validation
 - [ ] Independent security review
 
 ## Licensing and release governance
@@ -64,6 +65,6 @@ The following changes are already in `main` and must not be tracked as pending P
 - Strict SPA Content Security Policy and browser security headers with Docker smoke assertions (PR #167).
 - S3 recovery-evidence downloader with offline fake-AWS regression coverage (PR #183).
 - React 19/Vite 8.4 frontend, refreshed Python dependencies and deterministic lock verification (PRs #174 and #188).
-- Repository branch cleanup with exact-SHA and PR-provenance checks; the latest cleanup left only main and the active MFA branch.
+- Repository branch cleanup with exact-SHA and PR-provenance checks; the latest inventory contains `main` plus one preserved archive branch for the closed legacy PR #148.
 
 See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audits/2026-11-30-post-integration-refresh.md) for the verified baseline. Older full audits are historical snapshots; their commit hashes and PR inventories are not current.
