@@ -1,106 +1,68 @@
 # ECC project status
 
-**Updated:** 2026-11-30 (repository hygiene follow-up)  
+**Updated:** 2026-11-30 (full technical audit)  
 **Repository:** `maximnaumov20-alt/enterprise-control-core`  
-**Stable baseline:** `main` at `16bf045de4142df0c9c65d086c07798edb4a3874`
-
-This is the current operating snapshot. Historical audit reports remain unchanged; use this page for the latest repository and delivery status.
+**Audited main:** `3843a8db66e8c62f0ed4d1b375950982a70a21c8`
 
 ## Current baseline
 
-- `main` has not changed during this development pass.
-- ECC CI on the recorded main SHA: [success](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/45559302379).
-- ECC Security Scan on the recorded main SHA: [success](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/45559302309).
-- No production deployment or production-data validation is claimed.
+- Main is protected according to the GitHub branches API.
+- ECC CI: [success](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46357530703).
+- ECC Security Scan: [success](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46357530754).
+- Safe merged branch cleanup: [success](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46357530729).
+- No production deployment, independent penetration test or production-data validation is claimed.
+- Full audit: [2026-11-30](audits/2026-11-30-full-audit.md).
+
+## Repository hygiene
+
+- 30 branch refs are currently visible: main, 10 open-PR heads and 19 other refs.
+- 10 open PRs: #164, #160, #157, #155, #154, #153, #148, #138, #137 and #136.
+- PR #164 contains additional exact-SHA and replacement-PR checks for retiring superseded source branches. It is open and its CI/Security checks pass.
+- The cleanup workflow on main completed successfully. Do not infer the exact deletion count without the run summary.
+
+## Product baseline
+
+Main currently contains:
+- FastAPI backend and React/TypeScript frontend;
+- PostgreSQL, SQLAlchemy and 13 Alembic migrations through `0013_auth_sessions`;
+- authentication, admin/editor/viewer authorization, tenant-scoped business APIs;
+- assets, software licences, employees, departments and maintenance requests;
+- persisted login sessions, session revocation and basic audit events;
+- Docker Compose, Nginx gateway, Redis-backed login rate limiting;
+- CI, dependency/container scans, provisional image SBOMs and backup/restore tooling.
+
+MFA implementation, encrypted TOTP storage, recovery codes, replay protection, browser E2E and PostgreSQL MFA concurrency coverage are in open PR #148, not in main. Latest discovered checks on that PR head all pass, but the code still requires review and integration.
+
+## Open pull-request queue
+
+| PR | Scope | Latest observed checks |
+|---|---|---|
+| [#164](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/164) | Safe cleanup of superseded source branches | ECC CI and Security Scan: success |
+| [#160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160) | Consolidated frontend stack upgrades | ECC CI and Security Scan: success |
+| [#157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157) | Compatible Python dependency updates | ECC CI and Security Scan: success |
+| [#155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155) | GitHub Actions and lockfile verification | Lock verification, ECC CI and Security Scan: success |
+| [#154](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/154) | S3 recovery-evidence retrieval | ECC CI and Security Scan: success |
+| [#153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153) | Expired in-memory rate-limit bucket cleanup | ECC CI and Security Scan: success |
+| [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | Consolidated MFA/auth hardening/audit stack | ECC CI, Security Scan, browser E2E and PostgreSQL concurrency: success |
+| [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Session ownership and revocation tests | ECC CI and Security Scan: success |
+| [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP and browser security headers | ECC CI and Security Scan: success |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, audit and project-status documentation | ECC CI and Security Scan: success on observed head; new audit report added in this PR |
+
+Checks refer to the observed head SHAs, not a claim that PRs are merged or production-approved. Most open PR heads are two commits behind current main and need updating before merge if strict up-to-date rules are enforced. PR #148 has a particularly large history/diff and requires a careful final review.
 
 ## Main protection
 
-The active **Protect main** ruleset (ID `28054326`) was read directly from the GitHub Rulesets API on 2026-11-30.
+The branches API returns `protected: true` for `main`. The detailed live ruleset endpoint was not readable through the connected integration during the 2026-11-30 audit, so the exact required checks and approval policy are not re-certified here. See [repository hardening notes](GITHUB-REPOSITORY-HARDENING.md) for the latest recorded ruleset configuration.
 
-- Target: `refs/heads/main`; enforcement: active.
-- Required approving reviews: **0** (single-owner development configuration).
-- Required status checks: **7**, with strict up-to-date-branch policy:
-  `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, `Container image vulnerability scan`.
-- Pull requests and review-thread resolution remain required.
-- Stale reviews are dismissed on push.
-- Branch deletion and force pushes are blocked.
-- No bypass actors are configured.
-- Extra approval for unattributed changes remains enabled.
+## Release blockers
 
-AI review comments are advisory and are not independent human approval. The zero-approval setting does not establish that the code has received an independent security review.
+- Independent security review and penetration testing.
+- MFA reviewed, merged and validated on main.
+- Live off-host backup/restore and encryption-key recovery drill; measured RPO/RTO.
+- Final legal review of ownership, Community/Commercial licence and third-party dependency/assets provenance.
+- Release SBOM and third-party notices for exact shipped artefacts.
+- Main-branch browser E2E and operational acceptance.
 
-## Active pull-request queue
+## Readiness
 
-All listed PRs are open and unmerged. CI results below are tied to the exact SHA shown; a green result does not mean the change is merged or production-accepted.
-
-| PR | Scope | Head SHA | Latest recorded validation |
-|---|---|---|---|
-| [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | Consolidated MFA, auth hardening, tenant isolation and audit stack | `069a0172e2e2373f024a63b933573c7eaf4b20e7` | ECC CI, Security Scan, browser E2E and PostgreSQL concurrency: all success |
-| [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | Frontend CSP and browser security headers | `ab33f6014e0a90cd9ff0e703298b31fa0499ff13` | ECC CI and Security Scan: success |
-| [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Same-tenant session listing and cross-user revocation tests | `d67c7a0376ac1e477481ffcee6bf7889093317fb` | ECC CI and Security Scan: success |
-| [#153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153) | Expired in-memory login rate-limit bucket cleanup | `18e85ca86e780056b7dd5d5f86527ccbfda3207c` | ECC CI and Security Scan: success |
-| [#154](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/154) | Verified S3 recovery-evidence retrieval | `864351aa1742b141b63dc673132049abd7ac5ba6` | ECC CI and Security Scan: success |
-| [#155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155) | GitHub Actions/dependency workflow consolidation and lock verification | `766b55821eb6fe8c4b1cde256e8842478af5a4d3` | Lock verification, ECC CI and Security Scan: success |
-| [#157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157) | Compatible Python dependency minimums | `a75e5ffd016f570d3ce32bcc0d3db9888e82c732` | ECC CI and Security Scan: success |
-| [#160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160) | Consolidated frontend/toolchain upgrade | `9f23d220a8d5fa44d7e2f83a6311131b629c18e8` | ECC CI and Security Scan: success |
-| [#161](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/161) | Automated AI PR reviewer | `80de5e139337a4a944a8ee0b949ac99799edbb84` | ECC CI and Security Scan: success; PR remains Draft and reviewer workflow activation is not yet proven |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Repository governance, README, roadmap, audit documentation and runbook discoverability | Current PR head (see live checks) | Validation must pass on the latest head before merge; historical green runs on earlier SHAs are not current evidence |
-
-### Queue decisions
-
-- PR #143's four documentation changes (README, roadmap, audit addendum and 2026-11-29 full audit) are being consolidated into PR #136. PR #143 is closed as superseded; its branch is retained for traceability. This removes a stacked dependency rather than losing its documentation.
-- PR #138 is **not** a duplicate of #148: #138 adds same-organization cross-user session listing/revocation coverage; #148's corresponding regression is cross-tenant revocation coverage. Keep both until the combined test coverage is reviewed.
-- PR #161 stays Draft until its workflow is activated from the base branch and a real GitHub Models run is observed. Its existing ECC CI and Security Scan do not prove the AI reviewer workflow works.
-- No PR is merged by this status update.
-
-## Branch hygiene
-
-The GitHub branches API returned **143 branch refs**: `main`, 10 open-PR heads and **132 refs not attached to an open PR**.
-
-The 132 non-PR refs were cross-referenced against the full retrieved PR history (159 PRs) and ancestry-compared with `main`. Selected historical MFA refs were additionally compared with PR #148.
-
-### Provenance inventory
-
-| Category | Branch refs | Interpretation |
-|---|---:|---|
-| Open PR heads | 10 | Active; retain |
-| Merged PR heads | 97 | Their PRs are merged; routine cleanup candidates after checking external references |
-| Closed, unmerged PR heads | 34 | Do not delete by default; inspect for superseded or unique work |
-| No matching PR | 1 | `ci/verify-python-lockfile-drift`; 27 behind `main`, zero ahead |
-| Main | 1 | Protected baseline; retain |
-
-### Confirmed superseded candidates
-
-Eight non-active refs have no unique change that needs to be ported before eventual removal:
-
-| Branch | Evidence | Classification |
-|---|---|---|
-| `ci/verify-python-lockfile-drift` | 0 commits ahead, 27 behind `main` | Fully superseded |
-| `dependabot/github_actions/actions/checkout-7` | Its only unique workflow change is `actions/checkout@v7`, already present in #155; its older CI snapshot omits newer main checks | Superseded by #155 |
-| `fix/no-op-employee-update-audit-main` | Regression coverage is present in current `main`; branch code predates current version checks and transaction handling | Superseded; PR #46 merged |
-| `fix/no-op-maintenance-license-audit` | No-op maintenance/license tests are present in current `main`; branch code is behind current implementation | Superseded; PR #48 merged |
-| `fix/no-op-user-update-audit-main` | No-op user audit regression is present in current `main`; branch code predates current version checks and transaction handling | Superseded; PR #50 merged |
-| `feat/mfa-enrollment-login-recovery` | 0 commits ahead of PR #148 | Superseded by #148 |
-| `feat/mfa-frontend-flow` | 0 commits ahead of PR #148 | Superseded by #148 |
-| `docs/refresh-mfa-roadmap-status` | 0 commits ahead of PR #148 | Superseded by #148 |
-
-The three no-op branches above are already counted among the 97 merged PR refs. Therefore the eight listed refs represent **five additional candidates** beyond the merged-PR group.
-
-### Retention decisions
-
-- **102 total cleanup candidates:** 97 refs associated with merged PRs, plus five additional refs verified as superseded or fully behind.
-- **30 closed/unmerged refs retained:** their branches may contain unported unique changes or require more detailed equivalence checks.
-- No candidate was deleted. Before deleting any candidate, verify no external workflow, deployment, release, or local process references it.
-- The connected GitHub integration does not expose a branch-delete operation. Deletion was therefore not attempted.
-- No new branches were created, no PRs were merged, and `main` was not changed.
-
-## Remaining release blockers
-
-- Independent security review of authentication, MFA, tenant isolation, migrations and deployment boundaries.
-- Live non-production S3/IAM upload and retrieval plus an off-host PostgreSQL restore drill.
-- Measured recovery objectives (RPO/RTO), retention and key-custody/rotation procedures.
-- Validation of production proxy, Redis and secret-management configuration.
-- Dependency/source provenance, SBOM and legal review of licensing/IP and third-party notices.
-- A controlled deployment and operational acceptance checklist.
-
-**Current assessment:** development and CI are active; this is not a production-ready or commercially releasable build.
+**Estimated commercial-MVP readiness: 45–50% (qualitative estimate).** ECC has a substantial feature and CI foundation, but remains unsuitable for sensitive or business-critical production data until the release blockers are closed.
