@@ -893,6 +893,56 @@ def require_roles(*roles: UserRole) -> Callable:
     return dependency
 
 
+def record_security_event(
+    session: Session,
+    *,
+    organization_id: int,
+    action: str,
+    entity_type: str,
+    entity_id: int | str,
+    details: dict | None = None,
+    actor_user_id: int | None = None,
+) -> None:
+    """Append a tenant-scoped security event; unauthenticated actors stay null."""
+    # Serialize writers per organization so concurrent transactions cannot fork
+    # the tenant's hash chain. PostgreSQL enforces the row lock; SQLite serializes
+    # the write transaction at flush time.
+    session.scalar(
+        select(Organization)
+        .where(Organization.id == organization_id)
+        .with_for_update()
+    )
+    previous_hash = session.scalar(
+        select(AuditEvent.event_hash)
+        .where(AuditEvent.organization_id == organization_id)
+        .order_by(AuditEvent.id.desc())
+        .limit(1)
+    ) or GENESIS_HASH
+    created_at = datetime.now(timezone.utc)
+    safe_details = details or {}
+    canonical = canonical_event_payload(
+        organization_id=organization_id,
+        actor_user_id=actor_user_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=str(entity_id),
+        details=safe_details,
+        created_at=created_at,
+    )
+    session.add(AuditEvent(
+        organization_id=organization_id,
+        actor_user_id=actor_user_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=str(entity_id),
+        details=safe_details,
+        previous_hash=previous_hash,
+        event_hash=compute_event_hash(previous_hash, canonical),
+        created_at=created_at,
+    ))
+    session.flush()
+
+
 def record_audit(
     session: Session,
     user: User,
@@ -901,44 +951,16 @@ def record_audit(
     entity_id: int | str,
     details: dict | None = None,
 ) -> None:
-    # Serialize writers per organization so concurrent transactions cannot fork
-    # the tenant's hash chain. PostgreSQL enforces the row lock; SQLite serializes
-    # the write transaction at flush time.
-    session.scalar(
-        select(Organization)
-        .where(Organization.id == user.organization_id)
-        .with_for_update()
-    )
-    previous_hash = session.scalar(
-        select(AuditEvent.event_hash)
-        .where(AuditEvent.organization_id == user.organization_id)
-        .order_by(AuditEvent.id.desc())
-        .limit(1)
-    ) or GENESIS_HASH
-    created_at = datetime.now(timezone.utc)
-    safe_details = details or {}
-    canonical = canonical_event_payload(
+    """Record an event performed by an authenticated tenant user."""
+    record_security_event(
+        session,
         organization_id=user.organization_id,
         actor_user_id=user.id,
         action=action,
         entity_type=entity_type,
-        entity_id=str(entity_id),
-        details=safe_details,
-        created_at=created_at,
+        entity_id=entity_id,
+        details=details,
     )
-    event = AuditEvent(
-        organization_id=user.organization_id,
-        actor_user_id=user.id,
-        action=action,
-        entity_type=entity_type,
-        entity_id=str(entity_id),
-        details=safe_details,
-        previous_hash=previous_hash,
-        event_hash=compute_event_hash(previous_hash, canonical),
-        created_at=created_at,
-    )
-    session.add(event)
-    session.flush()
 
 
 app = FastAPI(
@@ -1033,6 +1055,25 @@ def login(
 
     user = session.scalar(select(User).where(User.email == form.username.strip().lower()))
     if user is None or not user.is_active or not password_hash.verify(form.password, user.password_hash):
+        # Only a resolved tenant account can receive a tenant-scoped event.
+        # Unknown usernames and client IPs are deliberately not persisted here.
+        if user is not None:
+            try:
+                record_security_event(
+                    session,
+                    organization_id=user.organization_id,
+                    actor_user_id=None,
+                    action="auth.login_failed",
+                    entity_type="user",
+                    entity_id=user.id,
+                    details={"reason": "invalid_credentials"},
+                )
+                session.commit()
+            except Exception as exc:
+                session.rollback()
+                raise HTTPException(
+                    status_code=503, detail="Authentication temporarily unavailable"
+                ) from exc
         raise HTTPException(
             status_code=401,
             detail="Incorrect email or password",
@@ -1079,10 +1120,13 @@ def login(
     )
     session.add(auth_session)
     try:
+        record_audit(session, user, "auth.login_succeeded", "auth_session", auth_session.id)
         session.commit()
-    except IntegrityError:
+    except Exception as exc:
         session.rollback()
-        raise HTTPException(status_code=503, detail="Unable to create an authenticated session")
+        raise HTTPException(
+            status_code=503, detail="Unable to create an authenticated session"
+        ) from exc
     return TokenRead(
         access_token=create_access_token(user, auth_session.id),
         expires_in=ACCESS_TOKEN_MINUTES * 60,

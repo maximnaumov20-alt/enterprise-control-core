@@ -482,6 +482,44 @@ def test_password_login_returns_bearer_token(client: TestClient) -> None:
     assert response.json()["token_type"] == "bearer"
     assert response.json()["expires_in"] == 1200
 
+    with app.state.test_session_factory() as session:
+        event = session.scalar(select(AuditEvent).where(AuditEvent.action == "auth.login_succeeded"))
+        assert event is not None
+        assert event.organization_id == 1
+        assert event.actor_user_id == 1
+        assert event.entity_type == "auth_session"
+
+
+def test_failed_password_login_records_tenant_event_without_secrets(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "wrong-sensitive-password"},
+    )
+    assert response.status_code == 401
+
+    with app.state.test_session_factory() as session:
+        event = session.scalar(select(AuditEvent).where(AuditEvent.action == "auth.login_failed"))
+        assert event is not None
+        assert event.organization_id == 1
+        assert event.actor_user_id is None
+        assert event.entity_type == "user"
+        assert event.entity_id == "1"
+        assert event.details == {"reason": "invalid_credentials"}
+        assert "wrong-sensitive-password" not in str(event.details)
+
+
+def test_unknown_username_does_not_create_tenant_audit_event(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "unknown@example.com", "password": "wrong-password"},
+    )
+    assert response.status_code == 401
+
+    with app.state.test_session_factory() as session:
+        assert session.scalar(select(AuditEvent).where(
+            AuditEvent.action == "auth.login_failed"
+        )) is None
+
 
 def test_login_rate_limit_returns_429_after_ten_attempts(client: TestClient) -> None:
     for attempt in range(10):
@@ -2943,10 +2981,12 @@ def test_password_change_audit_integrity_error_rolls_back_credentials(
         event["id"] for event in client.get("/api/v1/audit-events").json()
     }
 
+    original_record_audit = main.record_audit
+
     def fail_password_audit(session, user, action, entity_type, entity_id, details=None):
         if action == "user.password_changed":
             raise IntegrityError("audit insert", {}, Exception("simulated integrity conflict"))
-        raise AssertionError(f"Unexpected audit action: {action}")
+        return original_record_audit(session, user, action, entity_type, entity_id, details)
 
     monkeypatch.setattr(main, "record_audit", fail_password_audit)
     response = client.post(
@@ -2973,9 +3013,14 @@ def test_password_change_audit_integrity_error_rolls_back_credentials(
         data={"username": "admin.a@example.com", "password": "replacement-password-456"},
     )
     assert new_login.status_code == 401
+    events_after_login = client.get("/api/v1/audit-events").json()
     assert {
-        event["id"] for event in client.get("/api/v1/audit-events").json()
+        event["id"] for event in events_after_login
+        if event["action"] not in {"auth.login_succeeded", "auth.login_failed"}
     } == existing_audit_ids
+    assert any(event["action"] == "auth.login_succeeded" for event in events_after_login)
+    assert any(event["action"] == "auth.login_failed" for event in events_after_login)
+    assert not any(event["action"] == "user.password_changed" for event in events_after_login)
 
 
 def test_asset_delete_audit_integrity_error_rolls_back_asset(
