@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import main
 from app.main import (
-    AuthSession, Base, MfaCredential, MfaRecoveryCode, Organization, User, UserRole,
+    AuditEvent, AuthSession, Base, MfaCredential, MfaRecoveryCode, Organization, User, UserRole,
     app, create_access_token, get_session, password_hash,
 )
 from app.mfa import generate_totp_secret, totp_code, verify_totp
@@ -3607,3 +3607,29 @@ def test_user_cannot_revoke_another_users_auth_session(client: TestClient) -> No
     assert own_revoke.status_code == 200
     assert own_revoke.json() == {"status": "revoked"}
     assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_audit_integrity_endpoint_detects_event_tampering(client: TestClient) -> None:
+    created = client.post(
+        "/api/v1/assets",
+        json={"name": "Integrity probe", "asset_tag": "AUDIT-HASH-001", "category": "Server"},
+    )
+    assert created.status_code == 201
+
+    integrity = client.get("/api/v1/audit-events/integrity")
+    assert integrity.status_code == 200
+    assert integrity.json()["status"] == "valid"
+    assert integrity.json()["verified_events"] >= 1
+
+    with client.app.state.test_session_factory() as session:
+        event = session.scalar(
+            select(AuditEvent).where(AuditEvent.entity_id == str(created.json()["id"]))
+        )
+        assert event is not None
+        event.details = {**event.details, "tampered": True}
+        session.commit()
+
+    integrity = client.get("/api/v1/audit-events/integrity")
+    assert integrity.status_code == 200
+    assert integrity.json()["status"] == "invalid"
+    assert integrity.json()["first_invalid_event_id"] is not None

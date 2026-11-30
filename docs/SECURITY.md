@@ -56,3 +56,10 @@ Compose runs Redis and the API uses it as a shared counter store, so limits appl
 The in-memory limiter is only a development/test fallback when `REDIS_URL` is not configured. Do not use that fallback with multiple workers or API replicas.
 
 The API obtains the client address from `X-Real-IP` when present. This header is trusted only because the supplied Nginx gateway overwrites it with the TCP peer address. Keep the API on a private network, do not publish its port directly, and use a trusted reverse proxy that overwrites `X-Real-IP`. The application intentionally does not trust arbitrary `X-Forwarded-For` values.
+
+
+## Audit event integrity
+
+Audit events are chained per organization with SHA-256 digests. Each event commits to its normalized timestamp, actor, action, entity reference, details, and the previous event digest. Writers serialize on the organization row in databases that support row-level locking. The administrator-only `GET /api/v1/audit-events/integrity` endpoint verifies the current tenant chain and reports the first invalid event.
+
+This detects accidental or direct row-level edits, deletions, insertions, and chain breaks when the attacker cannot recompute and rewrite the entire chain. It is **tamper-evident, not tamper-proof**: a database owner or sufficiently privileged attacker who can rewrite every event can rebuild the chain. Production-grade independent evidence still requires periodically exporting chain-head digests to a separately controlled, append-only or immutable system. No such external anchoring is claimed by this implementation.

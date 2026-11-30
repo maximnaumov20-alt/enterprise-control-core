@@ -20,6 +20,7 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from redis import Redis
 from app.mfa_rate_limiter import AccountMfaRateLimiter
+from app.audit_chain import GENESIS_HASH, canonical_event_payload, compute_event_hash
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy import (
     BigInteger, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
@@ -506,6 +507,8 @@ class AuditEvent(Base):
     entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
     entity_id: Mapped[str] = mapped_column(String(80), nullable=False)
     details: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
@@ -898,14 +901,44 @@ def record_audit(
     entity_id: int | str,
     details: dict | None = None,
 ) -> None:
-    session.add(AuditEvent(
+    # Serialize writers per organization so concurrent transactions cannot fork
+    # the tenant's hash chain. PostgreSQL enforces the row lock; SQLite serializes
+    # the write transaction at flush time.
+    session.scalar(
+        select(Organization)
+        .where(Organization.id == user.organization_id)
+        .with_for_update()
+    )
+    previous_hash = session.scalar(
+        select(AuditEvent.event_hash)
+        .where(AuditEvent.organization_id == user.organization_id)
+        .order_by(AuditEvent.id.desc())
+        .limit(1)
+    ) or GENESIS_HASH
+    created_at = datetime.now(timezone.utc)
+    safe_details = details or {}
+    canonical = canonical_event_payload(
         organization_id=user.organization_id,
         actor_user_id=user.id,
         action=action,
         entity_type=entity_type,
         entity_id=str(entity_id),
-        details=details or {},
-    ))
+        details=safe_details,
+        created_at=created_at,
+    )
+    event = AuditEvent(
+        organization_id=user.organization_id,
+        actor_user_id=user.id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=str(entity_id),
+        details=safe_details,
+        previous_hash=previous_hash,
+        event_hash=compute_event_hash(previous_hash, canonical),
+        created_at=created_at,
+    )
+    session.add(event)
+    session.flush()
 
 
 app = FastAPI(
@@ -2332,6 +2365,38 @@ def delete_software_license(
             detail="Software license deletion conflicts with current organization records",
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.get("/api/v1/audit-events/integrity", tags=["audit"])
+def verify_audit_event_integrity(
+    session: SessionDep,
+    admin: Annotated[User, Depends(require_roles(UserRole.admin))],
+):
+    events = session.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.organization_id == admin.organization_id)
+        .order_by(AuditEvent.id.asc())
+    ).all()
+    expected_previous = GENESIS_HASH
+    for event_index, event in enumerate(events):
+        canonical = canonical_event_payload(
+            organization_id=event.organization_id,
+            actor_user_id=event.actor_user_id,
+            action=event.action,
+            entity_type=event.entity_type,
+            entity_id=event.entity_id,
+            details=event.details,
+            created_at=event.created_at,
+        )
+        expected_hash = compute_event_hash(expected_previous, canonical)
+        if event.previous_hash != expected_previous or event.event_hash != expected_hash:
+            return {
+                "status": "invalid",
+                "verified_events": event_index,
+                "first_invalid_event_id": event.id,
+            }
+        expected_previous = event.event_hash
+    return {"status": "valid", "verified_events": len(events), "first_invalid_event_id": None}
 
 
 @app.get("/api/v1/audit-events", tags=["audit"])
