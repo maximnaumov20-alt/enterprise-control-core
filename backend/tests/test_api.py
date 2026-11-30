@@ -76,6 +76,9 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
             name: create_access_token(user, auth_sessions[name].id)
             for name, user in users.items()
         }
+        app.state.test_session_ids = {
+            name: auth_session.id for name, auth_session in auth_sessions.items()
+        }
 
     def override_get_session():
         with TestingSessionLocal() as session:
@@ -90,12 +93,24 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
     finally:
         app.dependency_overrides.clear()
         app.state.test_tokens = {}
+        app.state.test_session_ids = {}
         Base.metadata.drop_all(bind=test_engine)
         test_engine.dispose()
 
 
 def use_role(client: TestClient, role: str) -> None:
     client.headers.update({"Authorization": f"Bearer {client.app.state.test_tokens[role]}"})
+
+
+def auth_session_id_from_token(token: str) -> str:
+    payload = main.jwt.decode(
+        token,
+        main.SECRET_KEY,
+        algorithms=["HS256"],
+        issuer="ecc-api",
+        audience="ecc-client",
+    )
+    return payload["sid"]
 
 
 def test_legacy_access_token_without_session_id_is_rejected(client: TestClient) -> None:
@@ -3227,7 +3242,7 @@ def test_bulk_asset_update_audit_failure_rolls_back_all_assets(
 
 
 def test_logout_revokes_all_access_tokens_for_current_user(client: TestClient) -> None:
-    response = client.post("/api/v1/auth/logout")
+    response = client.post("/api/v1/auth/logout-all")
     assert response.status_code == 200
     assert response.json() == {"status": "logged_out", "revoked_sessions": "all"}
     assert client.get("/api/v1/auth/me").status_code == 401
@@ -3251,7 +3266,7 @@ def test_logout_audit_failure_rolls_back_token_revocation(
     client: TestClient, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fail_logout_audit(session, user, action, entity_type, entity_id, details=None):
-        if action == "user.logged_out":
+        if action == "auth_session.logged_out":
             raise IntegrityError("audit insert", {}, Exception("simulated integrity conflict"))
         raise AssertionError(f"Unexpected audit action: {action}")
 
@@ -3273,8 +3288,9 @@ def test_login_creates_persisted_session_and_current_session_can_be_revoked(clie
 
     sessions = client.get("/api/v1/auth/sessions")
     assert sessions.status_code == 200
-    assert len(sessions.json()) == 1
-    auth_session = sessions.json()[0]
+    assert len(sessions.json()) == 2
+    login_session_id = auth_session_id_from_token(token)
+    auth_session = next(item for item in sessions.json() if item["id"] == login_session_id)
     assert auth_session["revoked_at"] is None
     assert auth_session["expires_at"]
 
@@ -3296,11 +3312,13 @@ def test_logout_revokes_only_the_current_persisted_session(client: TestClient) -
 
     client.headers.update({"Authorization": f"Bearer {first}"})
     sessions = client.get("/api/v1/auth/sessions").json()
-    assert len(sessions) == 2
+    assert len(sessions) == 3
     assert client.post("/api/v1/auth/logout").status_code == 200
     assert client.get("/api/v1/auth/me").status_code == 401
 
     client.headers.update({"Authorization": f"Bearer {second}"})
+    assert client.get("/api/v1/auth/me").status_code == 200
+    client.headers.update({"Authorization": f"Bearer {client.app.state.test_tokens['admin']}"})
     assert client.get("/api/v1/auth/me").status_code == 200
 
 
@@ -3311,7 +3329,7 @@ def test_session_revocation_is_scoped_to_authenticated_user_and_tenant(client: T
     )
     session_id = login.json()["access_token"]
     client.headers.update({"Authorization": f"Bearer {session_id}"})
-    auth_session_id = client.get("/api/v1/auth/sessions").json()[0]["id"]
+    auth_session_id = auth_session_id_from_token(session_id)
 
     use_role(client, "other_admin")
     response = client.delete(f"/api/v1/auth/sessions/{auth_session_id}")
@@ -3353,14 +3371,21 @@ def test_auth_session_listing_is_scoped_to_authenticated_user(client: TestClient
     client.headers.update({"Authorization": f"Bearer {admin_login.json()['access_token']}"})
     admin_sessions = client.get("/api/v1/auth/sessions")
     assert admin_sessions.status_code == 200
-    assert len(admin_sessions.json()) == 1
-    admin_session_id = admin_sessions.json()[0]["id"]
+    assert len(admin_sessions.json()) == 2
+    admin_session_id = next(
+        item["id"] for item in admin_sessions.json()
+        if item["id"] != client.app.state.test_session_ids["admin"]
+    )
 
     client.headers.update({"Authorization": f"Bearer {editor_login.json()['access_token']}"})
     editor_sessions = client.get("/api/v1/auth/sessions")
     assert editor_sessions.status_code == 200
-    assert len(editor_sessions.json()) == 1
-    assert editor_sessions.json()[0]["id"] != admin_session_id
+    assert len(editor_sessions.json()) == 2
+    editor_session_id = next(
+        item["id"] for item in editor_sessions.json()
+        if item["id"] != client.app.state.test_session_ids["editor"]
+    )
+    assert editor_session_id != admin_session_id
 
 
 def test_user_cannot_revoke_another_users_auth_session(client: TestClient) -> None:
@@ -3378,7 +3403,7 @@ def test_user_cannot_revoke_another_users_auth_session(client: TestClient) -> No
     client.headers.update({"Authorization": f"Bearer {editor_login.json()['access_token']}"})
     editor_sessions = client.get("/api/v1/auth/sessions")
     assert editor_sessions.status_code == 200
-    editor_session_id = editor_sessions.json()[0]["id"]
+    editor_session_id = auth_session_id_from_token(editor_login.json()["access_token"])
 
     client.headers.update({"Authorization": f"Bearer {admin_login.json()['access_token']}"})
     cross_user_revoke = client.delete(f"/api/v1/auth/sessions/{editor_session_id}")
