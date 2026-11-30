@@ -97,7 +97,7 @@ jobs:
               ["feat/mfa-frontend-flow", { sha: "e46a095d6f76a947b365b2d564e6b99faa7d06ed", pr: 145, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA frontend flow is included in consolidated MFA PR #148" }],
               ["feat/mfa-totp-primitives", { sha: "1a922899fa50674c6f9ba32520d74fb292ea7c8c", pr: 134, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "TOTP primitives are included in consolidated MFA PR #148" }],
               ["feat/retrieve-recovery-evidence-s3", { sha: "8d32c2512430d76de15a9e7e7e2ae4adf673368f", pr: 101, replacementPr: 154, replacementBranch: "reconcile/recovery-evidence-s3-main", reason: "verified S3 recovery-evidence retrieval is ported into PR #154" }],
-              ["fix/auth-rate-limiter-expired-bucket-cleanup", { sha: "00d00947d5eaf7d41bd71e1d49c124150e8bc4ba", pr: 152, replacementPr: 153, replacementBranch: "fix/auth-rate-limiter-cleanup-main", reason: "expired rate-limit bucket cleanup is recreated in focused PR #153" }],
+              ["fix/auth-rate-limiter-expired-bucket-cleanup", { sha: "00d00947d5eaf7d41bd71e1d49c124150e8bc4ba", pr: 152, replacementPr: 153, replacementBranch: "fix/auth-rate-limiter-cleanup-main", alsoReplacementPRs: [{ number: 148, branch: "audit/2026-11-27-followup" }], reason: "rate-limit cleanup is in PR #153; the stacked MFA changes are preserved in PR #148" }],
               ["security/high-critical-container-scan", { sha: "96b2c95236105250361c609e698bd3168ca1547c", pr: 149, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "HIGH and CRITICAL container scan threshold is included in PR #148" }],
               ["test/mfa-challenge-lockout-regression", { sha: "44df420efe3aafa0a24d7cdffc6a2e26cea176de", pr: 150, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA challenge lockout tests are included in PR #148" }],
               ["test/mfa-e2e-cleanup-hardening", { sha: "8b6350626cb68fb26185e3164af65bfda661e8c0", pr: 146, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA browser E2E and cleanup hardening are included in PR #148" }],
@@ -172,10 +172,17 @@ jobs:
                 skipped++;
                 continue;
               }
-              const replacement = openPrByNumber.get(candidate.replacementPr);
-              if (!replacement || replacement.head.ref !== candidate.replacementBranch ||
-                  replacement.head.repo?.full_name !== repository) {
-                core.info(`SKIP ${name}: replacement PR #${candidate.replacementPr} is not open on the expected branch`);
+              const requiredReplacements = [
+                { number: candidate.replacementPr, branch: candidate.replacementBranch },
+                ...(candidate.alsoReplacementPRs || [])
+              ];
+              const missingReplacement = requiredReplacements.find(required => {
+                const replacementPR = openPrByNumber.get(required.number);
+                return !replacementPR || replacementPR.head.ref !== required.branch ||
+                  replacementPR.head.repo?.full_name !== repository;
+              });
+              if (missingReplacement) {
+                core.info(`SKIP ${name}: replacement PR #${missingReplacement.number} is not open on the expected branch`);
                 skipped++;
                 continue;
               }
