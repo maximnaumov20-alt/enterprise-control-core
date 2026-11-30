@@ -4,11 +4,11 @@ Source-available platform in development for managing company IT assets, softwar
 
 ## Project status and roadmap
 
-**[Open the product roadmap](docs/ROADMAP.md)** for implementation status and priorities. See the [current project status](docs/PROJECT-STATUS.md) and [latest main-branch audit](docs/audits/2026-11-30-main-refresh.md) for the verified repository baseline.
+**[Open the product roadmap](docs/ROADMAP.md)** for implementation status and priorities. See the [current project status](docs/PROJECT-STATUS.md) and [latest main-branch audit](docs/audits/2026-11-30-post-integration-refresh.md) for the verified repository baseline.
 
 The roadmap is maintained in the repository and distinguishes completed work from items still in progress or awaiting validation. For release readiness and operational acceptance criteria, see the [production deployment checklist](docs/PRODUCTION-DEPLOYMENT.md) and [full technical audit](docs/audits/2026-11-25-full-audit.md).
 
-> **Status: early development.** This repository is a starter foundation, not a production-ready enterprise system. Authentication, role-based permissions, organization-scoped asset access, persisted login sessions and revocation, login rate limiting, basic audit events and strict SPA browser security headers are implemented. Optional TOTP MFA remains under review in PR #148. Production hardening, independent security review, refresh-token support, selective token revocation and tamper-evident audit storage remain outstanding. Do not use it with sensitive or production data.
+> **Status: early development.** This repository is a starter foundation, not a production-ready enterprise system. Authentication, role-based permissions, organization-scoped asset access, JWTs bound to persisted login sessions, session revocation, Redis-backed login rate limiting with in-memory cleanup, basic audit events and strict SPA browser security headers are implemented. Recovery-evidence retrieval tooling and automated backup/restore regression coverage are included. Optional TOTP MFA remains under review in PR #148. Production hardening, independent security review, live recovery validation, refresh-token support and tamper-evident audit storage remain outstanding. Do not use it with sensitive or production data.
 
 ## Community edition
 
@@ -22,11 +22,12 @@ The initial development scope is:
 ## Architecture
 
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy
+- **Frontend:** React 19, TypeScript 7, Vite 8.4, Node 26 and Nginx
 - **Database:** PostgreSQL (Docker Compose); SQLite can be used for local development
 - **API:** REST, documented by OpenAPI at `/docs`
 - **Deployment:** Docker Compose, non-root API container, Nginx static frontend and same-origin API proxy
 
-The current development build includes tenant-scoped asset, software licence and maintenance request APIs, bearer-token authentication, admin/editor/viewer roles, organization user administration, basic audit history and a React interface with sign-in, password change and role-aware controls. Department and employee directory APIs and the administrator/operator interface are also included.
+The current development build includes tenant-scoped asset, software licence and maintenance request APIs, bearer-token authentication with persisted-session binding, admin/editor/viewer roles, organization user administration, basic audit history and a React interface with sign-in, password change and role-aware controls. Department and employee directory APIs and the administrator/operator interface are also included.
 
 ## Run locally
 
@@ -77,7 +78,7 @@ Database schema changes are managed with Alembic. See [Database migrations and b
 
 ## Dependency lock maintenance
 
-The source input files are `backend/requirements-runtime.in` and `backend/requirements-dev.in`. The GitHub Actions workflow `Python Dependency Locks` compiles both hash-pinned lock files with pinned pip-tools and opens or updates a dedicated pull request for review. To reproduce the generation locally, install the same pinned pip-tools version used by the workflow, then run:
+The source input files are backend/requirements-runtime.in and backend/requirements-dev.in. The GitHub Actions workflow Python Dependency Locks compiles both hash-pinned lock files with pinned pip-tools and validates deterministic output. When lock contents change, it updates the dedicated automation/update-python-dependency-locks branch. Repository policy does not permit GITHUB_TOKEN to create pull requests, so the review PR is opened separately from that branch; no automation pushes directly to main. To reproduce generation locally, install the pinned pip-tools version used by the workflow, then run:
 
 ```bash
 python -m pip install pip-tools==7.5.1
