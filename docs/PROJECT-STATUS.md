@@ -1,6 +1,6 @@
 # ECC project status
 
-**Updated:** 2026-11-30  
+**Updated:** 2026-11-30 (repository hygiene follow-up)  
 **Repository:** `maximnaumov20-alt/enterprise-control-core`  
 **Stable baseline:** `main` at `16bf045de4142df0c9c65d086c07798edb4a3874`
 
@@ -44,7 +44,7 @@ All listed PRs are open and unmerged. CI results below are tied to the exact SHA
 | [#157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157) | Compatible Python dependency minimums | `a75e5ffd016f570d3ce32bcc0d3db9888e82c732` | ECC CI and Security Scan: success |
 | [#160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160) | Consolidated frontend/toolchain upgrade | `9f23d220a8d5fa44d7e2f83a6311131b629c18e8` | ECC CI and Security Scan: success |
 | [#161](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/161) | Automated AI PR reviewer | `80de5e139337a4a944a8ee0b949ac99799edbb84` | ECC CI and Security Scan: success; PR remains Draft and reviewer workflow activation is not yet proven |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Repository governance, README, roadmap and audit documentation | Pending updated head | Previous head passed ECC CI and Security Scan; rerun required after documentation consolidation |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Repository governance, README, roadmap, audit documentation and runbook discoverability | `95f7eae6a37aea7ec271bfde53699f73a4d3eb4f` | Security Scan: success; ECC CI: in progress on this exact SHA |
 
 ### Queue decisions
 
@@ -55,14 +55,15 @@ All listed PRs are open and unmerged. CI results below are tied to the exact SHA
 
 ## Branch hygiene
 
-The GitHub branches API returned **142 branch refs** across two pages, including `main`, active PR heads and historical work branches.
+The GitHub branches API returned **143 branch refs** across two pages: `main`, 10 open-PR heads and **132 refs not attached to an open PR**.
 
-No branch was deleted. Branch deletion is deferred until each non-active ref is checked for:
-1. an open PR or other active dependency;
-2. commits not present in `main` or another retained PR;
-3. unique changes that have not been ported into a retained branch.
+A first-pass ancestry comparison has been completed for **68 of those 132 non-PR refs** against `main` (and selected high-volume branches against PR #148):
+- `ci/verify-python-lockfile-drift` is strictly behind `main` by 27 commits with **zero unique commits**. It is a deletion candidate, subject to confirming no external automation references it.
+- Several older MFA refs, including `feat/mfa-enrollment-login-recovery`, `feat/mfa-frontend-flow` and `docs/refresh-mfa-roadmap-status`, are fully contained in the current PR #148 history (zero commits ahead of #148). They are traceability-only candidates once their references are confirmed.
+- Many other refs are diverged from `main` and contain unique commits touching backend transactions, audit snapshots, optimistic locking, backups, proxy configuration, tests or documentation. They are **not safe to delete** until their changes are mapped to current `main` or a retained PR.
+- Some similarly named refs are not duplicates: different versions contain distinct commits or different changed files. Names alone are not sufficient evidence for deletion.
 
-This avoids deleting work merely because a branch name looks old. Do not create another branch for routine cleanup; continue in the existing PR queue.
+**Cleanup status:** 68/132 non-PR refs ancestry-checked; 64 remain unchecked. No branch was deleted. The connected GitHub actions currently available here do not expose a branch-delete operation, so no deletion has been attempted. Continue without creating new branches and retain all refs with unported unique work.
 
 ## Remaining release blockers
 
