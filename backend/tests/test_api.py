@@ -3257,7 +3257,7 @@ def test_logout_revokes_all_access_tokens_for_current_user(client: TestClient) -
 
     events = client.get("/api/v1/audit-events")
     assert events.status_code == 200
-    logout_events = [event for event in events.json() if event["action"] == "user.logged_out"]
+    logout_events = [event for event in events.json() if event["action"] == "user.logged_out_all"]
     assert len(logout_events) == 1
     assert logout_events[0]["details"] == {}
 
