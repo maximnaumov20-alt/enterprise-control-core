@@ -325,5 +325,5 @@ jobs:
                 ["Skipped or changed", String(skipped)],
                 ["Open PR branches protected", String(openHeads.size)]
               ])
-              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. One unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
+              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. Automation-only orphan refs require an exact SHA, no active or unmerged PR, exactly one commit ahead, and an exact changed-file allowlist. One legacy unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
               .write();
