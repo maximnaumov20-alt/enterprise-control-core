@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import json
+import secrets
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -279,16 +280,14 @@ def main_test() -> None:
         # Account-scoped throttling blocks a sixth invalid proof, independently
         # of the per-challenge attempt ceiling.
         throttled = _login(email_by_id[throttle_id])
-        invalid_code = next(
-            candidate
-            for candidate in (f"{value:06d}" for value in range(1_000_000))
-            if verify_totp(
-                throttle_secret,
-                candidate,
-                datetime.now(timezone.utc).timestamp(),
-                valid_window=1,
-            ) is None
-        )
+        invalid_code = f"{secrets.randbelow(1_000_000):06d}"
+        while verify_totp(
+            throttle_secret,
+            invalid_code,
+            datetime.now(timezone.utc).timestamp(),
+            valid_window=1,
+        ) is not None:
+            invalid_code = f"{secrets.randbelow(1_000_000):06d}"
         for _ in range(5):
             failed = _verify(throttled["challenge_token"], invalid_code)
             assert failed.status_code == 401, failed.text
