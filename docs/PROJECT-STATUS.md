@@ -2,51 +2,54 @@
 
 **Updated:** 2026-11-30  
 **Repository:** maximnaumov20-alt/enterprise-control-core  
-**Current main:** 496563cc9701b6beec831e395daee1d2f24cf2d8  
-**Latest focused audit:** [2026-11-30 post-integration refresh](audits/2026-11-30-post-integration-refresh.md)
+**Current main:** 99f74a8077c9c17512ba4108da46c7a05f5ffa1c  
+**Latest focused audit:** [MFA foundation integration refresh](audits/2026-11-30-mfa-foundation-in-main.md)
 
-## Verified baseline
+## Verified repository baseline
 
-- Active ruleset **Protect main** (ID 28054326), targeting only refs/heads/main.
-- Pull request required; zero approving reviews for the single-maintainer setup; stale approvals dismissed; review threads must be resolved; force-push and branch deletion blocked; no bypass actors.
-- Seven strict required checks: test, frontend-build, docker-build, shell-validation, Python dependency audit, Frontend dependency audit, Container image vulnerability scan.
-- Only two repository branches remain: main and audit/2026-11-27-followup (the active MFA PR #148 branch). Superseded branches were removed by the exact-SHA cleanup workflow: [run #46372884457](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46372884457).
-- Only open pull request: [#148 MFA/auth hardening](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148). It is 143 commits ahead and 17 behind current main and is **not merge-ready**; do not merge the stacked branch wholesale.
+- Default branch is `main`; latest verified commit is `99f74a8077c9c17512ba4108da46c7a05f5ffa1c` (PR #195).
+- Open pull requests: **0**.
+- Branch inventory: **2** refs, `main` and `audit/2026-11-27-followup`. The latter is a preserved archive for closed PR #148, not an active development branch. It is intentionally retained because it contains potentially useful legacy work that must be selectively reviewed before any deletion.
+- Main protection ruleset **Protect main** (ID 28054326) was previously verified: PR required, zero approving reviews for the single-maintainer workflow, stale approvals dismissed, review threads resolved, seven required checks, force-push and branch deletion blocked, no bypass actors.
+- Required checks: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
+- PR #195 was merged only after the seven required checks passed on its final head SHA. Merge commit: [99f74a8](https://github.com/maximnaumov20-alt/enterprise-control-core/commit/99f74a8077c9c17512ba4108da46c7a05f5ffa1c).
 
-## Recent verified integrations
+## Recent security foundation merged to main
 
-- **PR #187 — persisted-session token binding:** access tokens must contain a session ID and every request validates session ownership, tenant, token version, revocation and expiry. [ECC CI](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46371625087) and [Security Scan](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46371625188) passed.
-- **PR #188 — dependency consolidation:** Vite 8.4, AWS credentials action v6, github-script v9, HTTPX 0.29, Pydantic Settings 2.16.3, Uvicorn 0.54, Psycopg 3.3.9 and PyJWT 2.15.1. [ECC CI](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46372368358), [Security Scan](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46372368406) and [Python lock verification](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46372368585) passed.
-- **PR #183 — S3 recovery-evidence retrieval:** verifies metadata and SHA-256, rejects unsafe paths/symlinks, and publishes atomically without overwriting existing files. Offline fake-AWS tests passed in [ECC CI](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46368453111) and [Security Scan](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46368453167).
-- **PR #189 — branch cleanup workflow syntax correction:** [ECC CI](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46372693105) and [Security Scan](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46372693263) passed; subsequent cleanup run succeeded.
+- **PR #192:** isolated AES-256-GCM encryption helper for TOTP secrets, with organization/user identity bound as AEAD associated data, versioned envelopes and active/previous keyring support.
+- **PR #193:** RFC 6238 TOTP/HOTP primitives, bounded verification window, secret generation and provisioning URI helper.
+- **PR #194:** tenant-scoped `mfa_credentials` schema, composite organization/user key and foreign key, enrollment-state constraints and replay counter.
+- **PR #195:** atomic pending-credential confirmation and monotonic TOTP counter consumption to reject replay.
+- Migration `0014_mfa_credentials` is the current migration after `0013_auth_sessions`. Do not reintroduce the conflicting legacy `0014_mfa_lifecycle` migration from archived PR #148.
 
-Earlier integrations in main include session-isolation regression tests (#165), bounded in-memory rate-limit cleanup (#166), strict SPA CSP/browser headers (#167), current project documentation (#168), dependency minimum alignment (#170), deterministic lock verification (#173), frontend stack modernization (#174), and lockfile automation hardening (#185–#186).
+These are security building blocks, **not a complete or enabled MFA user journey**. MFA enrollment endpoints, login challenge integration, one-time recovery codes, user-facing UI, operational key provisioning/rotation and controlled rollout are still outstanding. Do not claim that MFA is fully available to users.
 
-## Main capabilities
+## Main product capabilities
 
-- FastAPI backend and React 19 / TypeScript 7 / Vite 8.4 frontend, served by Nginx.
+- FastAPI backend and React 19 / TypeScript 7 / Vite 8.4 frontend served by Nginx.
 - PostgreSQL, SQLAlchemy and Alembic migrations.
 - Authentication, admin/editor/viewer authorization and tenant-scoped business APIs.
 - Assets, software licences, employees, departments and maintenance requests.
-- Persisted login sessions, mandatory JWT session binding, per-session and account-wide revocation, and cross-user isolation tests.
-- Redis-backed login rate limiting plus periodic cleanup of expired in-memory fallback buckets.
-- Basic audit events.
-- Strict SPA CSP and browser security headers; Swagger /docs remains separately scoped and must be restricted at the public edge or disabled if unnecessary.
+- Persisted login sessions, mandatory JWT session binding, per-session and account-wide revocation.
+- Redis-backed login rate limiting and cleanup of expired in-memory fallback buckets.
+- Basic audit events and strict SPA CSP/browser security headers.
 - Docker Compose, CI, dependency/container security scans, CycloneDX SBOM generation, backup/restore tooling and S3 recovery-evidence retrieval.
+- MFA cryptographic, schema and atomic replay-prevention foundation described above.
 
-## Remaining work
+## Remaining work and verified limitations
 
-1. **MFA:** implementation and automated tests remain in PR #148, not in main. It is a large stale branch and must be decomposed into small current-main changes. Key provisioning/rotation, operational recovery and controlled deployment validation remain unverified.
-2. **Recovery operations:** fake-AWS tests and CI do not prove live S3 IAM, off-host retention/durability, immutable backups, independent key escrow, a real restore drill or measured RPO/RTO.
+1. **Complete MFA flow:** enrollment lifecycle, login challenge, recovery codes, rate limits, key provisioning/rotation and end-to-end tests.
+2. **Recovery operations:** CI and fake-AWS tests do not prove live S3 IAM, off-host retention/durability, immutable backups, independent key escrow, a real restore drill or measured RPO/RTO.
 3. **Independent security review:** no external penetration test or independent assessment has been completed.
-4. **Production deployment:** TLS termination, secrets management, network policy, monitoring, alerting, backup scheduling and incident procedures require environment-specific validation.
-5. **Licensing/IP:** no final software licence or legally reviewed commercial terms have been published; third-party notices and provenance still need completion.
+4. **Production deployment:** TLS termination, secrets management, network policy, monitoring, alerting, backup scheduling and incident procedures need environment-specific validation.
+5. **Licensing/IP:** no final software licence or legally reviewed commercial terms have been published; third-party notices and provenance need completion.
 6. **Audit maturity:** basic audit events exist, but tamper-evident storage and a complete event taxonomy remain future work.
+7. **Documentation accuracy:** this refresh corrects stale statements that still described PR #148 as open and all MFA work as absent from main.
 
-## Readiness estimate
+## Readiness
 
-**Estimated commercial-MVP readiness: 54–57% (working midpoint: 55%).** This is a qualitative engineering estimate, not a measured metric, valuation or security guarantee. The increase reflects persisted-session enforcement, S3 evidence tooling, frontend modernization, consolidated dependencies and improved repository controls. The estimate remains limited by MFA integration, independent security review, live recovery validation, production deployment and legal licensing.
+The previous **55%** commercial-MVP estimate is not being carried forward as a fresh measurement. The MFA foundation is a meaningful increment, but the complete workflow and operational acceptance remain incomplete. A defensible updated percentage requires a broader current-main review and explicit weighted acceptance criteria; no valuation is inferred from this status page.
 
 ## Branch hygiene
 
-The exact-SHA cleanup workflow removes merged branches and explicitly superseded branches only when PR provenance, expected branch head and replacement/main evidence match. It preserves open PR heads and changed refs. The verified branch count is currently two; do not create stacked branches for the same feature.
+The exact-SHA cleanup workflow is intended to remove merged and explicitly superseded branches only when PR provenance, expected branch head and replacement/main evidence match. It preserves open PR heads and changed refs. There are currently no open PRs. The remaining non-main branch is an archive for PR #148; do not merge it wholesale or delete it before its useful changes have been reviewed and safely extracted.
