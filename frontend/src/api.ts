@@ -136,9 +136,12 @@ export interface AuditEvent {
 }
 
 export interface TokenResponse {
-  access_token: string;
+  access_token: string | null;
   token_type: string;
   expires_in: number;
+  mfa_required?: boolean;
+  challenge_token?: string | null;
+  challenge_expires_in?: number | null;
 }
 
 export interface AuthSession {
@@ -214,6 +217,11 @@ export const api = {
     request<TokenResponse>("/api/v1/auth/token", {
       method: "POST",
       body: new URLSearchParams({ username: email, password })
+    }),
+  verifyMfaLogin: (challenge_token: string, code: string) =>
+    request<TokenResponse>("/api/v1/auth/mfa/challenge/verify", {
+      method: "POST",
+      body: JSON.stringify({ challenge_token, code })
     }),
   me: () => request<CurrentUser>("/api/v1/auth/me"),
   logout: () => request<{ status: string; revoked_sessions: string }>("/api/v1/auth/logout", { method: "POST" }),
