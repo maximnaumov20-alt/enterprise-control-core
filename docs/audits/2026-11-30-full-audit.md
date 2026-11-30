@@ -2,7 +2,8 @@
 
 - **Репозиторий:** `maximnaumov20-alt/enterprise-control-core`
 - **Проверенная ветка:** `main`
-- **Проверенный commit:** `3843a8db66e8c62f0ed4d1b375950982a70a21c8`
+- **Кодовый срез, прошедший аудит:** `3843a8db66e8c62f0ed4d1b375950982a70a21c8`
+- **Текущий main после отдельного merge/cleanup шага:** `cdae4d95e7d45ec3a79a054882b603444c51a9bc`
 - **Метод:** read-only проверка GitHub API, дерева файлов, исходников, миграций, CI/security workflow, открытых PR и их проверок; выборочный разбор MFA PR #148.
 - **Статус:** технический аудит разработки. Это не penetration test, не юридическое заключение и не production-сертификация.
 
@@ -24,22 +25,23 @@ ECC уже является содержательной разработчес�
 ## 2. Состояние репозитория
 
 На момент аудита:
-- `main` = `3843a8db66e8c62f0ed4d1b375950982a70a21c8`;
+- текущий `main` = `cdae4d95e7d45ec3a79a054882b603444c51a9bc` (кодовый аудит выполнялся на предшествующем срезе; после него в main интегрировано изменение безопасной очистки веток);
 - `main` помечена GitHub как protected;
-- всего 30 веток: 1 main, 10 открытых PR heads и 19 прочих refs;
-- открыто 10 PR: #164, #160, #157, #155, #154, #153, #148, #138, #137 и #136;
+- осталось 11 веток: `main`, 9 heads открытых PR и одна отдельная ветка Dependabot;
+- открыто 9 PR: #160, #157, #155, #154, #153, #148, #138, #137 и #136;
+- PR #164 успешно объединён в main.
 - корневой LICENSE отсутствует, GitHub repository metadata не указывает лицензию.
 
-Workflow автоматической очистки веток на текущем main завершился успешно: [run #46357530729](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46357530729). Точное число удалённых им веток в этом аудите не подтверждено доступным job summary, поэтому оно здесь не заявляется. Удаление выполняется только по проверенной истории PR и совпадению SHA либо по отдельному явному allowlist.
+После merge PR #164 workflow очистки завершился успешно: [run #46359498027](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498027). Число веток сократилось с 29 до 11, то есть удалено 18 superseded/retired refs. Проверка сохранности подтверждена списком оставшихся refs: `main`, все 9 heads открытых PR и отдельная ветка Dependabot.
 
 **Защита main:** API веток возвращает `protected: true`. Подробную конфигурацию ruleset и обязательных checks повторно прочитать не удалось: GitHub API вернул 403 для endpoint branch protection. Поэтому включённость защиты подтверждена, но полный набор её текущих правил в этом аудите не сертифицирован.
 
 ## 3. CI и Security Scan
 
-Последний проверенный main commit имеет успешные результаты:
-- [ECC CI #46357530703](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46357530703) — Success;
-- [ECC Security Scan #46357530754](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46357530754) — Success;
-- [Safe merged branch cleanup #46357530729](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46357530729) — Success.
+Текущий main commit `cdae4d95e7d45ec3a79a054882b603444c51a9bc` имеет успешные результаты:
+- [ECC CI #46359498006](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498006) — Success;
+- [ECC Security Scan #46359498110](https://github.com/maximimnaumov20-alt/enterprise-control-core/actions/runs/46359498110) — Success;
+- [Safe merged branch cleanup #46359498027](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498027) — Success.
 
 CI workflow включает Python compile/tests, backup/restore regression tests, API tests, миграции, frontend build, Docker build, Compose/PostgreSQL smoke checks и shell validation. Security workflow выполняет `pip-audit`, `npm audit`, Trivy и генерирует CycloneDX SBOM для контейнерных образов.
 
@@ -67,7 +69,7 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 
 ## 5. Открытые PR и интеграция
 
-На момент аудита все перечисленные открытые PR имели успешные последние обнаруженные ECC CI/Security checks на своих конкретных head SHA. Для #148 дополнительно прошли E2E и PostgreSQL concurrency.
+До последнего обновления ветки последние обнаруженные проверки большинства PR завершились успешно на их собственных SHA. PR #148 на новом head `372ba49111568d75442d60e3604104f89a75ea80` повторно проверяется; на момент обновления ECC CI, Security Scan и browser E2E выполнялись, PostgreSQL concurrency также выполнялся.
 
 | PR | Назначение | Статус |
 |---|---|---|
@@ -82,7 +84,7 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP и browser response headers | CI/Security success; открыт |
 | [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Предыдущий head: success; текущий head после добавления аудита: проверки выполняются |
 
-После добавления этого аудита PR #136 получил новый head `840ebe8632da6d652fcb924aae0cb50f54e88253`; его ECC CI и Security Scan запущены и на момент фиксации ещё выполняются. Предыдущий head PR #136 проходил оба workflow успешно. У большинства остальных PR кроме #164 база отстаёт от текущего main на два коммита. При строгом требовании актуальности ветки перед merge их нужно обновить и повторно проверить. PR #148 особенно требует контроля объёма изменений и совместимости.
+Последний head PR #136 `3b30809acd12977838d63ad25f7a57a9dc807587` прошёл ECC CI и Security Scan. Все 9 открытых PR сейчас отстают от main на 3 коммита; правила репозитория требуют актуальности ветки, поэтому их нельзя объединять до безопасного обновления и повторного прохождения обязательных проверок. PR #148 особенно требует контроля объёма изменений и совместимости: его stacked history содержит 143 коммита относительно main.
 
 ## 6. Frontend и пользовательские сценарии
 
