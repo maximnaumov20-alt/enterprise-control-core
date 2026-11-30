@@ -25,6 +25,7 @@
 - **PR #203:** MFA second-factor login integration; a session is not issued before successful second-factor verification.
 - **PR #204:** enrollment, confirmation, disablement and recovery-code regeneration API lifecycle, reauthentication and session revocation.
 - **PR #205:** frontend MFA security settings and recovery-code controls.
+- **PR #207:** PostgreSQL concurrency regression coverage for TOTP replay-counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement.
 
 ## MFA status
 
