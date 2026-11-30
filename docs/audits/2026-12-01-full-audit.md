@@ -207,6 +207,17 @@ Reviewed the current main branch and relevant files, including:
 
 **Action:** After PR #222 is reviewed and merged under repository policy, add targeted tests for confirmation and recovery-code regeneration. Add an API-level test for request/session teardown rollback if the dependency boundary is relied upon as the guarantee. Assert credential state, recovery-code state, TOTP counter, token version and persisted session revocation.
 
+
+### F-13 — Open issue tracker contains obsolete implementation and governance snapshots
+
+**Severity:** Low/Medium project-governance risk  
+**Status:** Confirmed  
+**Evidence:** Open issue #139 still treats PR #148 as the active MFA implementation and repeats old acceptance items, although the current MFA implementation was delivered through PRs #192–#205 and additional PostgreSQL validation landed in #207 and #209. Open issue #142 still reports 10 open PRs and a November 29 main SHA, while the current audit found a different main baseline and only PR #222 open before this audit's own PR was created.
+
+**Risk:** The issue tracker can send future work toward archived branches, duplicate already-completed tasks and misstate the current merge queue.
+
+**Action:** Reconcile #139 and #142 against current main and current PRs. Close or rewrite them only after preserving any still-valid acceptance gates; keep one canonical current governance tracker and avoid maintaining competing status snapshots.
+
 ## Areas reviewed with no confirmed defect in this pass
 
 - JWT validation includes issuer, audience, algorithm allowlist, token type and persisted session binding.
