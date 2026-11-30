@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import os
 import threading
@@ -308,6 +309,7 @@ class MfaLoginChallenge(Base):
     organization_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -747,9 +749,17 @@ class UserRead(BaseModel):
 
 
 class TokenRead(BaseModel):
-    access_token: str
+    access_token: str | None = None
     token_type: str = "bearer"
     expires_in: int
+    mfa_required: bool = False
+    challenge_token: str | None = None
+    challenge_expires_in: int | None = None
+
+
+class MfaChallengeVerify(BaseModel):
+    challenge_token: str = Field(min_length=32, max_length=128)
+    code: str = Field(min_length=6, max_length=64)
 
 
 class AuthSessionRead(BaseModel):
@@ -977,6 +987,35 @@ def login(
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    credential = session.get(MfaCredential, (user.organization_id, user.id))
+    if (
+        credential is not None
+        and credential.enabled_at is not None
+        and credential.pending_expires_at is None
+        and credential.last_used_counter is not None
+    ):
+        from app.mfa_login import issue_login_challenge
+
+        challenge_token, challenge_expires_in = issue_login_challenge(
+            session, user, datetime.now(timezone.utc)
+        )
+        record_audit(
+            session, user, "mfa.login_challenge_issued", "mfa_login_challenge",
+            hashlib.sha256(challenge_token.encode("utf-8")).hexdigest(),
+        )
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(status_code=503, detail="Unable to create an MFA challenge")
+        return TokenRead(
+            access_token=None,
+            expires_in=ACCESS_TOKEN_MINUTES * 60,
+            mfa_required=True,
+            challenge_token=challenge_token,
+            challenge_expires_in=challenge_expires_in,
+        )
+
     now = datetime.now(timezone.utc)
     auth_session = AuthSession(
         id=str(uuid4()),
@@ -996,6 +1035,26 @@ def login(
     return TokenRead(
         access_token=create_access_token(user, auth_session.id),
         expires_in=ACCESS_TOKEN_MINUTES * 60,
+    )
+
+
+@app.post(
+    "/api/v1/auth/mfa/challenge/verify",
+    response_model=TokenRead,
+    tags=["authentication"],
+)
+def verify_mfa_login_challenge(
+    payload: MfaChallengeVerify,
+    session: SessionDep,
+):
+    from app.mfa_login import verify_login_challenge
+
+    return verify_login_challenge(
+        session,
+        challenge_token=payload.challenge_token,
+        presented_code=payload.code,
+        now=datetime.now(timezone.utc),
+        rate_limiter=mfa_account_rate_limiter,
     )
 
 

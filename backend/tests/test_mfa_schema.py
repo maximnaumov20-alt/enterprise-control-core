@@ -145,7 +145,9 @@ def test_challenge_and_recovery_records_are_tenant_scoped(database):
         MfaRecoveryCode(organization_id=org_a.id, user_id=user.id, code_hash="argon2id$" + "x" * 40),
     ])
     session.commit()
-    assert session.query(MfaLoginChallenge).one().attempts == 0
+    challenge = session.query(MfaLoginChallenge).one()
+    assert challenge.attempts == 0
+    assert challenge.token_version == 1
     assert session.query(MfaRecoveryCode).one().consumed_at is None
 
     session.add(MfaLoginChallenge(id="challenge-b", organization_id=org_b.id, user_id=user.id, token_hash="b" * 64, expires_at=now + timedelta(minutes=5)))

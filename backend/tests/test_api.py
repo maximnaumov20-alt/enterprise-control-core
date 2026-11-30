@@ -1,25 +1,34 @@
+import base64
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
 from app import main
 from app.main import (
-    AuthSession, Base, Organization, User, UserRole, app, create_access_token,
-    get_session, password_hash,
+    AuthSession, Base, MfaCredential, MfaRecoveryCode, Organization, User, UserRole,
+    app, create_access_token, get_session, password_hash,
 )
+from app.mfa import generate_totp_secret, totp_code, verify_totp
+from app.mfa_crypto import MFAEncryptionKeyring, encrypt_totp_secret
+from app.mfa_rate_limiter import AccountMfaRateLimiter
+from app.mfa_recovery import hash_recovery_code
 
 
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     monkeypatch.setattr(main, "SECRET_KEY", "test-only-secret-key-that-is-longer-than-32-bytes")
     monkeypatch.setattr(main, "login_rate_limiter", main.LoginRateLimiter(max_attempts=10, window_seconds=60))
+    monkeypatch.setattr(
+        main, "mfa_account_rate_limiter",
+        AccountMfaRateLimiter(max_attempts=5, window_seconds=300, require_shared_store=False),
+    )
     test_engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -79,6 +88,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
         app.state.test_session_ids = {
             name: auth_session.id for name, auth_session in auth_sessions.items()
         }
+    app.state.test_session_factory = TestingSessionLocal
 
     def override_get_session():
         with TestingSessionLocal() as session:
@@ -94,6 +104,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
         app.dependency_overrides.clear()
         app.state.test_tokens = {}
         app.state.test_session_ids = {}
+        del app.state.test_session_factory
         Base.metadata.drop_all(bind=test_engine)
         test_engine.dispose()
 
@@ -308,6 +319,158 @@ def test_api_responses_are_not_cached(client: TestClient) -> None:
     health_response = client.get("/health")
     assert "Cache-Control" not in health_response.headers
     assert "Pragma" not in health_response.headers
+
+
+def _enable_mfa_for_admin(monkeypatch: pytest.MonkeyPatch) -> str:
+    raw_key = b"test-only-mfa-encryption-key-32b"
+    encoded_key = base64.urlsafe_b64encode(raw_key).decode("ascii").rstrip("=")
+    monkeypatch.setenv("ECC_MFA_ENCRYPTION_KEY", encoded_key)
+    keyring = MFAEncryptionKeyring.from_environment()
+    secret = generate_totp_secret()
+    now = datetime.now(timezone.utc)
+    with app.state.test_session_factory() as session:
+        user = session.scalar(select(User).where(User.email == "admin.a@example.com"))
+        assert user is not None
+        session.add(MfaCredential(
+            organization_id=user.organization_id,
+            user_id=user.id,
+            encrypted_secret=encrypt_totp_secret(
+                secret, organization_id=user.organization_id,
+                user_id=user.id, keyring=keyring,
+            ),
+            enabled_at=now,
+            pending_expires_at=None,
+            last_used_counter=max(int(now.timestamp() // 30) - 1, 0),
+            created_at=now,
+            updated_at=now,
+        ))
+        session.commit()
+    return secret
+
+
+def test_mfa_password_login_requires_second_factor_before_session(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = _enable_mfa_for_admin(monkeypatch)
+    with app.state.test_session_factory() as session:
+        before = session.query(AuthSession).filter(
+            AuthSession.organization_id == 1, AuthSession.user_id == 1
+        ).count()
+
+    password_result = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    )
+    assert password_result.status_code == 200
+    challenge = password_result.json()
+    assert challenge["mfa_required"] is True
+    assert challenge["access_token"] is None
+    assert challenge["challenge_token"]
+    assert challenge["challenge_expires_in"] == 300
+
+    with app.state.test_session_factory() as session:
+        after_password = session.query(AuthSession).filter(
+            AuthSession.organization_id == 1, AuthSession.user_id == 1
+        ).count()
+    assert after_password == before
+
+    verified = client.post(
+        "/api/v1/auth/mfa/challenge/verify",
+        json={
+            "challenge_token": challenge["challenge_token"],
+            "code": totp_code(secret),
+        },
+    )
+    assert verified.status_code == 200
+    assert verified.json()["access_token"]
+    assert verified.json()["mfa_required"] is False
+
+    replay = client.post(
+        "/api/v1/auth/mfa/challenge/verify",
+        json={
+            "challenge_token": challenge["challenge_token"],
+            "code": totp_code(secret),
+        },
+    )
+    assert replay.status_code == 401
+
+
+def test_mfa_login_invalid_proofs_trigger_account_rate_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = _enable_mfa_for_admin(monkeypatch)
+    challenge = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    ).json()["challenge_token"]
+    now = datetime.now(timezone.utc).timestamp()
+    invalid_code = next(
+        candidate for candidate in (f"{value:06d}" for value in range(1000000))
+        if verify_totp(secret, candidate, now, valid_window=1) is None
+    )
+    for _ in range(5):
+        response = client.post(
+            "/api/v1/auth/mfa/challenge/verify",
+            json={"challenge_token": challenge, "code": invalid_code},
+        )
+        assert response.status_code == 401
+    blocked = client.post(
+        "/api/v1/auth/mfa/challenge/verify",
+        json={"challenge_token": challenge, "code": invalid_code},
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+
+def test_mfa_challenge_is_invalidated_by_token_version_change(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = _enable_mfa_for_admin(monkeypatch)
+    challenge = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    ).json()["challenge_token"]
+    with app.state.test_session_factory() as session:
+        user = session.scalar(select(User).where(User.email == "admin.a@example.com"))
+        assert user is not None
+        user.token_version += 1
+        session.commit()
+
+    rejected = client.post(
+        "/api/v1/auth/mfa/challenge/verify",
+        json={"challenge_token": challenge, "code": totp_code(secret)},
+    )
+    assert rejected.status_code == 401
+
+
+def test_mfa_recovery_code_can_complete_login_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_mfa_for_admin(monkeypatch)
+    with app.state.test_session_factory() as session:
+        user = session.scalar(select(User).where(User.email == "admin.a@example.com"))
+        assert user is not None
+        recovery_code = "A1B2C3D4E5F60718293A4B5C6D7E8F90"
+        session.add(MfaRecoveryCode(
+            organization_id=user.organization_id,
+            user_id=user.id,
+            code_hash=hash_recovery_code(recovery_code),
+        ))
+        session.commit()
+
+    challenge = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    ).json()["challenge_token"]
+    verified = client.post(
+        "/api/v1/auth/mfa/challenge/verify",
+        json={"challenge_token": challenge, "code": recovery_code},
+    )
+    assert verified.status_code == 200
+    assert verified.json()["access_token"]
+    with app.state.test_session_factory() as session:
+        row = session.query(MfaRecoveryCode).one()
+        assert row.consumed_at is not None
 
 
 def test_password_login_returns_bearer_token(client: TestClient) -> None:
