@@ -1,6 +1,6 @@
 # GitHub repository hardening
 
-## Current configuration (verified 2026-11-29)
+## Current configuration (verified 2026-11-30)
 
 Repository configuration is partly outside the source tree. A workflow file, CODEOWNERS file or pull-request template cannot by itself prevent direct pushes to `main`; GitHub administrator settings enforce these rules.
 
@@ -73,4 +73,4 @@ This verifies the configured ruleset, not a live negative test of every behavior
 
 ## Scope
 
-This document records the configuration visible through the repository rulesets API on 2026-11-29. It does not prove that every additional GitHub account-level feature (private vulnerability reporting, secret scanning, push protection or collaborator restrictions) is enabled. Those settings must be checked separately in the GitHub UI.
+This document records the configuration visible through the repository rulesets API on 2026-11-30. It does not prove that every additional GitHub account-level feature (private vulnerability reporting, secret scanning, push protection or collaborator restrictions) is enabled. Those settings must be checked separately in the GitHub UI.
