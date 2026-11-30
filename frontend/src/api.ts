@@ -152,6 +152,26 @@ export interface AuthSession {
   revoked_at: string | null;
 }
 
+
+export interface MfaStatus {
+  status: "disabled" | "pending" | "enabled";
+  enabled: boolean;
+  recovery_codes_remaining: number;
+}
+
+export interface MfaEnrollment {
+  status: "pending";
+  secret: string;
+  provisioning_uri: string;
+  expires_at: string;
+}
+
+export interface MfaRecoveryCodesResult {
+  status: "enabled" | "regenerated";
+  recovery_codes: string[];
+  sessions_revoked: boolean;
+}
+
 const API_BASE = import.meta.env.VITE_API_URL || "";
 let accessToken: string | null = null;
 
@@ -227,6 +247,23 @@ export const api = {
   logout: () => request<{ status: string; revoked_sessions: string }>("/api/v1/auth/logout", { method: "POST" }),
   logoutAll: () => request<{ status: string; revoked_sessions: string }>("/api/v1/auth/logout-all", { method: "POST" }),
   authSessions: () => request<AuthSession[]>("/api/v1/auth/sessions"),
+  mfaStatus: () => request<MfaStatus>("/api/v1/auth/mfa/status"),
+  startMfaEnrollment: (current_password: string) =>
+    request<MfaEnrollment>("/api/v1/auth/mfa/enrollment", {
+      method: "POST", body: JSON.stringify({ current_password })
+    }),
+  confirmMfaEnrollment: (code: string) =>
+    request<MfaRecoveryCodesResult>("/api/v1/auth/mfa/enrollment/confirm", {
+      method: "POST", body: JSON.stringify({ code })
+    }),
+  disableMfa: (current_password: string, code: string) =>
+    request<{ status: string; sessions_revoked: boolean }>("/api/v1/auth/mfa/disable", {
+      method: "POST", body: JSON.stringify({ current_password, code })
+    }),
+  regenerateMfaRecoveryCodes: (current_password: string, code: string) =>
+    request<MfaRecoveryCodesResult>("/api/v1/auth/mfa/recovery-codes/regenerate", {
+      method: "POST", body: JSON.stringify({ current_password, code })
+    }),
   revokeAuthSession: (id: string) => request<{ status: string }>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   changePassword: (current_password: string, new_password: string) =>
     request<{ status: string }>("/api/v1/auth/change-password", {
