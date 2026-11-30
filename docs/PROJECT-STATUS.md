@@ -2,14 +2,14 @@
 
 **Updated:** 2026-11-30  
 **Repository:** maximnaumov20-alt/enterprise-control-core  
-**Current main:** `22f2d1320670e0e4a1b2bdccaa19c3840b49e2c5` (PR #205)  
-**Latest status note:** [Post-MFA lifecycle integration](audits/2026-11-30-post-mfa-lifecycle-status.md)
+**Current main:** `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0` (PR #207)  
+**Latest status note:** [PostgreSQL MFA concurrency validation](audits/2026-11-30-post-pr-207-postgres-mfa-concurrency.md)
 
 ## Verified repository baseline
 
-- Default branch is `main`; the recorded main SHA is the squash merge of PR #205.
+- Default branch is `main`; the recorded main SHA is the squash merge of PR #207 (`70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`).
 - No open pull requests were returned by the repository's recent-PR query at this refresh. Verify GitHub before relying on this snapshot.
-- Branch inventory returned: `main` and `audit/2026-11-27-followup`. The latter is a preserved archive for closed PR #148, not an active development branch. It contains potentially useful legacy work and a migration that conflicts with the current migration chain; do not merge it wholesale.
+- Branch inventory after PR #207 included `main`, the preserved `audit/2026-11-27-followup` archive for closed PR #148, and the merged source branch `test/mfa-postgres-concurrency`. The archive contains potentially useful legacy work and a migration that conflicts with the current migration chain; do not merge it wholesale. The merged test branch is no longer active work; the available GitHub connector does not expose a branch-delete operation, so it remains pending safe cleanup.
 - Main protection was previously verified with PR-required flow, seven required checks, force-push/deletion restrictions and no bypass actors. Re-read the live ruleset before relying on that configuration.
 - Required checks previously identified: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
 
@@ -25,6 +25,7 @@
 - **PR #203:** MFA second-factor login integration; a session is not issued before successful second-factor verification.
 - **PR #204:** enrollment, confirmation, disablement and recovery-code regeneration API lifecycle, reauthentication and session revocation.
 - **PR #205:** frontend MFA security settings and recovery-code controls.
+- **PR #207:** PostgreSQL concurrency regression coverage for TOTP replay-counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement.
 
 ## MFA status
 
@@ -32,10 +33,9 @@ The main implementation now includes the enrollment and login lifecycle, encrypt
 
 This is implementation status, not production certification. The following validation remains necessary:
 
-1. Run full MFA integration tests against PostgreSQL, not only SQLite/unit tests.
-2. Exercise concurrent TOTP replay and recovery-code consumption, and concurrent recovery-code replacement using PostgreSQL locking semantics.
-3. Verify enabled/disabled users, challenge expiry/attempt limits, account throttling, recovery path, tenant isolation and the invariant that no session is issued before second-factor success.
-4. Verify production key provisioning, rotation, backup and recovery procedures.
+1. Expand full MFA end-to-end API integration tests against PostgreSQL for enabled/disabled users, challenge expiry/attempt limits, account throttling, recovery path, tenant isolation and the invariant that no session is issued before second-factor success.
+2. PostgreSQL concurrency smoke coverage now passes in CI for atomic TOTP replay-counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement using row locking.
+3. Verify production key provisioning, rotation, backup and recovery procedures.
 
 ## Remaining project risks
 
@@ -48,12 +48,12 @@ This is implementation status, not production certification. The following valid
 
 ## CI evidence
 
-PR #205's seven required checks were reported successful before merge. The connector did not return a separate workflow run for the merge commit SHA, so post-merge CI for that exact SHA is **not verified here**. Do not treat pre-merge checks as post-merge evidence.
+PR #207 head `94366b975befa51c99500ae97ce737f88cc9dd65` passed all seven required checks before merge. ECC CI run [#815](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46409340707) and ECC Security Scan run [#625](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46409340765) both completed successfully. The PostgreSQL Compose smoke test, including all four MFA concurrency scenarios, passed. Optional `archive-recovery-evidence` was skipped and is not required. PR #207 was squash-merged as `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`.
 
 ## Readiness
 
-No new numeric readiness percentage is assigned in this documentation-only refresh. MFA functionality has advanced substantially, but PostgreSQL concurrency validation, backup/restore acceptance, tamper-evident audit storage, independent security review, licensing and deployment hardening remain material release gates. ECC is not production-ready.
+No new numeric readiness percentage is assigned in this documentation-only refresh. Targeted PostgreSQL MFA concurrency validation now passes in CI; full MFA end-to-end validation, backup/restore acceptance, tamper-evident audit storage, independent security review, licensing and deployment hardening remain material release gates. ECC is not production-ready.
 
 ## Branch hygiene
 
-The PR #148 archive branch is intentionally retained for selective extraction only. The merged PR #205 source branch was absent from the latest branch inventory. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.
+The PR #148 archive branch is intentionally retained for selective extraction only. The merged PR #207 source branch remains in the remote branch inventory because the available GitHub connector does not expose a branch-delete operation. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.

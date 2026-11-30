@@ -40,7 +40,7 @@
 - [ ] Installation and upgrade documentation
 - [x] Add isolated TOTP primitives, encrypted per-user secret storage, tenant-scoped MFA credential schema and atomic replay-counter persistence (PRs #192–#195; automated unit/schema tests are in `main`)
 - [x] Implement MFA enrollment, login challenge, TOTP/recovery-code verification, one-time recovery-code issuance/consumption, account-scoped throttling, session revocation and frontend security controls (PRs #197–#205)
-- [ ] Validate the complete MFA journey against PostgreSQL, including concurrency/locking, challenge expiry and throttling behavior; complete operational key provisioning/rotation, independent review and controlled rollout
+- [ ] Validate the complete MFA journey against PostgreSQL, including challenge expiry and throttling behavior; targeted concurrency/locking regressions for TOTP replay, login challenge consumption, recovery-code consumption and concurrent recovery-code replacement passed in CI (PR #207). Complete operational key provisioning/rotation, independent review and controlled rollout.
 - [ ] Independent security review
 
 ## Licensing and release governance
@@ -66,14 +66,14 @@ The following changes are already in `main` and must not be tracked as pending P
 - Strict SPA Content Security Policy and browser security headers with Docker smoke assertions (PR #167).
 - S3 recovery-evidence downloader with offline fake-AWS regression coverage (PR #183).
 - React 19/Vite 8.4 frontend, refreshed Python dependencies and deterministic lock verification (PRs #174 and #188).
-- Repository branch cleanup with exact-SHA and PR-provenance checks; the latest inventory contains `main` plus one preserved archive branch for the closed legacy PR #148.
+- Repository branch cleanup with exact-SHA and PR-provenance checks; the prior cleanup snapshot contained `main` plus the preserved archive branch for closed PR #148. The PR #207 source branch remained after merge and still needs safe remote cleanup.
 
 See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audits/2026-11-30-post-integration-refresh.md) for the verified baseline. Older full audits are historical snapshots; their commit hashes and PR inventories are not current.
 
 
 
 
-## Current-main integration notes (2026-11-30, PRs #199–#205)
+## Current-main integration notes (2026-11-30, PRs #199–#207)
 
 - PR #199 corrected status/security documentation after recovery primitives were merged.
 - PR #200 added tenant-scoped recovery-code issuance: Argon2 hashes are persisted, plaintext codes are returned once, and replacement is serialized with row locking.
@@ -82,6 +82,7 @@ See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audi
 - PR #203 integrated the MFA second-factor login challenge; access sessions are issued only after successful second-factor verification.
 - PR #204 added enrollment, confirmation, disablement and recovery-code regeneration endpoints, reauthentication requirements and session revocation.
 - PR #205 added MFA security controls to the frontend, including one-time recovery-code display.
-- PR #205 was merged at `22f2d1320670e0e4a1b2bdccaa19c3840b49e2c5`. Its seven required PR checks passed before merge. A separate post-merge workflow run for that merge SHA was not confirmed in the recorded verification.
+- PR #207 added PostgreSQL concurrency regression tests for TOTP counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement. All seven required checks passed, including the PostgreSQL Compose smoke test.
+- PR #207 was squash-merged at `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`; CI run #815 and Security Scan #625 both succeeded.
 
 The archive branch for PR #148 remains intentionally preserved because it contains useful legacy work and a conflicting migration. Do not merge it wholesale.
