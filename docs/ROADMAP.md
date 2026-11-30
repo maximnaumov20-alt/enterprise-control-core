@@ -39,7 +39,8 @@
 - [x] Automated PostgreSQL integration coverage in Docker Compose CI (API smoke tests, tenant-backed records, and encrypted backup/restore recovery)
 - [ ] Installation and upgrade documentation
 - [x] Add isolated TOTP primitives, encrypted per-user secret storage, tenant-scoped MFA credential schema and atomic replay-counter persistence (PRs #192–#195; automated unit/schema tests are in `main`)
-- [ ] Complete MFA enrollment and login integration, recovery-code issuance/persistence/one-time consumption, account-level rate limiting, key provisioning/rotation, independent review and controlled deployment validation (PR #198 added generation/hash/verification primitives only)
+- [x] Implement MFA enrollment, login challenge, TOTP/recovery-code verification, one-time recovery-code issuance/consumption, account-scoped throttling, session revocation and frontend security controls (PRs #197–#205)
+- [ ] Validate the complete MFA journey against PostgreSQL, including concurrency/locking, challenge expiry and throttling behavior; complete operational key provisioning/rotation, independent review and controlled rollout
 - [ ] Independent security review
 
 ## Licensing and release governance
@@ -75,3 +76,17 @@ See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audi
 - PR #198 merged recovery-code generation, normalization, Argon2 hashing and verification primitives into main. It does not issue codes, persist hashes, consume records or alter login/session behavior.
 - CI run #792 and Security Scan #602 passed all seven required checks; the optional archive-recovery-evidence job was skipped.
 - Remaining MFA work is lifecycle integration and enforcement, not another isolated crypto helper.
+
+
+## Current-main integration notes (2026-11-30, PRs #199–#205)
+
+- PR #199 corrected status/security documentation after recovery primitives were merged.
+- PR #200 added tenant-scoped recovery-code issuance: Argon2 hashes are persisted, plaintext codes are returned once, and replacement is serialized with row locking.
+- PR #201 added tenant-scoped verification and atomic one-time consumption of recovery codes.
+- PR #202 added account-scoped MFA rate limiting with atomic Redis counters and fail-closed behavior when a shared store is required but unavailable.
+- PR #203 integrated the MFA second-factor login challenge; access sessions are issued only after successful second-factor verification.
+- PR #204 added enrollment, confirmation, disablement and recovery-code regeneration endpoints, reauthentication requirements and session revocation.
+- PR #205 added MFA security controls to the frontend, including one-time recovery-code display.
+- PR #205 was merged at `22f2d1320670e0e4a1b2bdccaa19c3840b49e2c5`. Its seven required PR checks passed before merge. A separate post-merge workflow run for that merge SHA was not confirmed in the recorded verification.
+
+The archive branch for PR #148 remains intentionally preserved because it contains useful legacy work and a conflicting migration. Do not merge it wholesale.
