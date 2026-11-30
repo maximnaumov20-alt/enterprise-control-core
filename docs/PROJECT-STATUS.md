@@ -52,7 +52,7 @@ PR #207 head `94366b975befa51c99500ae97ce737f88cc9dd65` passed all seven require
 
 ## Readiness
 
-No new numeric readiness percentage is assigned in this documentation-only refresh. MFA functionality has advanced substantially, but PostgreSQL concurrency validation, backup/restore acceptance, tamper-evident audit storage, independent security review, licensing and deployment hardening remain material release gates. ECC is not production-ready.
+No new numeric readiness percentage is assigned in this documentation-only refresh. Targeted PostgreSQL MFA concurrency validation now passes in CI; full MFA end-to-end validation, backup/restore acceptance, tamper-evident audit storage, independent security review, licensing and deployment hardening remain material release gates. ECC is not production-ready.
 
 ## Branch hygiene
 
