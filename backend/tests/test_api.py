@@ -587,6 +587,32 @@ def test_account_login_rate_limit_applies_across_client_ips(client: TestClient) 
     assert int(blocked.headers["Retry-After"]) > 0
 
 
+def test_account_login_rate_limit_uses_hmac_key_not_raw_username(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    observed_keys: list[str] = []
+
+    class RecordingLimiter:
+        def check(self, key: str) -> int | None:
+            observed_keys.append(key)
+            return None
+
+    monkeypatch.setattr(main, "login_account_rate_limiter", RecordingLimiter())
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "wrong-password"},
+    )
+
+    expected_digest = main.hmac.new(
+        main.SECRET_KEY.encode("utf-8"),
+        b"admin.a@example.com",
+        main.hashlib.sha256,
+    ).hexdigest()
+    assert response.status_code == 401
+    assert observed_keys == [f"ecc:auth:account:{expected_digest}"]
+    assert "admin.a@example.com" not in observed_keys[0]
+
+
 def test_login_rate_limit_cannot_be_bypassed_with_forwarded_header(client: TestClient) -> None:
     for _ in range(10):
         client.post(
