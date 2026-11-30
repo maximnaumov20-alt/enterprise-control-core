@@ -1,0 +1,76 @@
+# ECC project status
+
+**Updated:** 2026-11-30  
+**Repository:** `maximnaumov20-alt/enterprise-control-core`  
+**Stable baseline:** `main` at `16bf045de4142df0c9c65d086c07798edb4a3874`
+
+This is the current operating snapshot. Historical audit reports remain unchanged; use this page for the latest repository and delivery status.
+
+## Current baseline
+
+- `main` has not changed during this development pass.
+- ECC CI on the recorded main SHA: [success](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/45559302379).
+- ECC Security Scan on the recorded main SHA: [success](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/45559302309).
+- No production deployment or production-data validation is claimed.
+
+## Main protection
+
+The active **Protect main** ruleset (ID `28054326`) was read directly from the GitHub Rulesets API on 2026-11-30.
+
+- Target: `refs/heads/main`; enforcement: active.
+- Required approving reviews: **0** (single-owner development configuration).
+- Required status checks: **7**, with strict up-to-date-branch policy:
+  `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, `Container image vulnerability scan`.
+- Pull requests and review-thread resolution remain required.
+- Stale reviews are dismissed on push.
+- Branch deletion and force pushes are blocked.
+- No bypass actors are configured.
+- Extra approval for unattributed changes remains enabled.
+
+AI review comments are advisory and are not independent human approval. The zero-approval setting does not establish that the code has received an independent security review.
+
+## Active pull-request queue
+
+All listed PRs are open and unmerged. CI results below are tied to the exact SHA shown; a green result does not mean the change is merged or production-accepted.
+
+| PR | Scope | Head SHA | Latest recorded validation |
+|---|---|---|---|
+| [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | Consolidated MFA, auth hardening, tenant isolation and audit stack | `069a0172e2e2373f024a63b933573c7eaf4b20e7` | ECC CI, Security Scan, browser E2E and PostgreSQL concurrency: all success |
+| [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | Frontend CSP and browser security headers | `ab33f6014e0a90cd9ff0e703298b31fa0499ff13` | ECC CI and Security Scan: success |
+| [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Same-tenant session listing and cross-user revocation tests | `d67c7a0376ac1e477481ffcee6bf7889093317fb` | ECC CI and Security Scan: success |
+| [#153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153) | Expired in-memory login rate-limit bucket cleanup | `18e85ca86e780056b7dd5d5f86527ccbfda3207c` | ECC CI and Security Scan: success |
+| [#154](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/154) | Verified S3 recovery-evidence retrieval | `864351aa1742b141b63dc673132049abd7ac5ba6` | ECC CI and Security Scan: success |
+| [#155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155) | GitHub Actions/dependency workflow consolidation and lock verification | `766b55821eb6fe8c4b1cde256e8842478af5a4d3` | Lock verification, ECC CI and Security Scan: success |
+| [#157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157) | Compatible Python dependency minimums | `a75e5ffd016f570d3ce32bcc0d3db9888e82c732` | ECC CI and Security Scan: success |
+| [#160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160) | Consolidated frontend/toolchain upgrade | `9f23d220a8d5fa44d7e2f83a6311131b629c18e8` | ECC CI and Security Scan: success |
+| [#161](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/161) | Automated AI PR reviewer | `80de5e139337a4a944a8ee0b949ac99799edbb84` | ECC CI and Security Scan: success; PR remains Draft and reviewer workflow activation is not yet proven |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Repository governance, README, roadmap and audit documentation | Pending updated head | Previous head passed ECC CI and Security Scan; rerun required after documentation consolidation |
+
+### Queue decisions
+
+- PR #143's four documentation changes (README, roadmap, audit addendum and 2026-11-29 full audit) are being consolidated into PR #136. PR #143 is closed as superseded; its branch is retained for traceability. This removes a stacked dependency rather than losing its documentation.
+- PR #138 is **not** a duplicate of #148: #138 adds same-organization cross-user session listing/revocation coverage; #148's corresponding regression is cross-tenant revocation coverage. Keep both until the combined test coverage is reviewed.
+- PR #161 stays Draft until its workflow is activated from the base branch and a real GitHub Models run is observed. Its existing ECC CI and Security Scan do not prove the AI reviewer workflow works.
+- No PR is merged by this status update.
+
+## Branch hygiene
+
+The GitHub branches API returned **142 branch refs** across two pages, including `main`, active PR heads and historical work branches.
+
+No branch was deleted. Branch deletion is deferred until each non-active ref is checked for:
+1. an open PR or other active dependency;
+2. commits not present in `main` or another retained PR;
+3. unique changes that have not been ported into a retained branch.
+
+This avoids deleting work merely because a branch name looks old. Do not create another branch for routine cleanup; continue in the existing PR queue.
+
+## Remaining release blockers
+
+- Independent security review of authentication, MFA, tenant isolation, migrations and deployment boundaries.
+- Live non-production S3/IAM upload and retrieval plus an off-host PostgreSQL restore drill.
+- Measured recovery objectives (RPO/RTO), retention and key-custody/rotation procedures.
+- Validation of production proxy, Redis and secret-management configuration.
+- Dependency/source provenance, SBOM and legal review of licensing/IP and third-party notices.
+- A controlled deployment and operational acceptance checklist.
+
+**Current assessment:** development and CI are active; this is not a production-ready or commercially releasable build.
