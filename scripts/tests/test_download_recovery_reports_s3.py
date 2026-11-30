@@ -19,7 +19,6 @@ def make_fake_aws(directory: pathlib.Path) -> pathlib.Path:
     executable = directory / "aws"
     executable.write_text("#!/usr/bin/env python3\n" + textwrap.dedent("""
         import hashlib, json, os, pathlib, sys
-        import hashlib, json, os, pathlib, sys
         args = sys.argv[1:]
         root = pathlib.Path(os.environ["FAKE_S3_ROOT"])
         bucket = args[args.index("--bucket") + 1] if "--bucket" in args else None
