@@ -2,6 +2,15 @@
 
 This runbook covers routine checks and first response to backup failures. It does not certify a deployment as production-ready.
 
+## Encryption policy
+
+- PostgreSQL backups are encrypted with age by default. Set `ECC_BACKUP_AGE_RECIPIENT` to the deployment's public age recipient before running `scripts/backup-postgres.sh`.
+- If the recipient is missing, the script refuses to create or publish a backup.
+- `ECC_BACKUP_ALLOW_UNENCRYPTED=true` is an explicit opt-out reserved strictly for isolated development/test databases containing synthetic data. Never set it for staging, production, customer data, or any environment with real business information.
+- Keep the age private identity outside the repository and separate from the backup storage. A database backup without access to its recovery identity is not a usable recovery plan.
+- The scheduled `scripts/run-backup.sh` path always requires an age recipient and an S3 destination; it does not support the plaintext opt-out.
+
+
 ## Daily verification
 
 1. Check the scheduled job and its most recent execution:
