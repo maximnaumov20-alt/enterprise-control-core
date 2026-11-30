@@ -762,6 +762,24 @@ class MfaChallengeVerify(BaseModel):
     code: str = Field(min_length=6, max_length=64)
 
 
+class MfaEnrollmentStart(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+
+
+class MfaEnrollmentConfirm(BaseModel):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
+class MfaDisable(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=6, max_length=64)
+
+
+class MfaRecoveryRegenerate(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
 class AuthSessionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -1053,6 +1071,83 @@ def verify_mfa_login_challenge(
         session,
         challenge_token=payload.challenge_token,
         presented_code=payload.code,
+        now=datetime.now(timezone.utc),
+        rate_limiter=mfa_account_rate_limiter,
+    )
+
+
+@app.get("/api/v1/auth/mfa/status", tags=["authentication", "mfa"])
+def get_mfa_status(session: SessionDep, user: CurrentUser):
+    from app.mfa_enrollment import get_mfa_status as read_mfa_status
+
+    return read_mfa_status(session, user=user)
+
+
+@app.post("/api/v1/auth/mfa/enrollment", tags=["authentication", "mfa"])
+def start_mfa_enrollment(
+    payload: MfaEnrollmentStart,
+    session: SessionDep,
+    user: CurrentUser,
+):
+    from app.mfa_enrollment import start_enrollment
+
+    return start_enrollment(
+        session,
+        user=user,
+        current_password=payload.current_password,
+        now=datetime.now(timezone.utc),
+        rate_limiter=mfa_account_rate_limiter,
+    )
+
+
+@app.post("/api/v1/auth/mfa/enrollment/confirm", tags=["authentication", "mfa"])
+def confirm_mfa_enrollment(
+    payload: MfaEnrollmentConfirm,
+    session: SessionDep,
+    user: CurrentUser,
+):
+    from app.mfa_enrollment import confirm_enrollment
+
+    return confirm_enrollment(
+        session,
+        user=user,
+        code=payload.code,
+        now=datetime.now(timezone.utc),
+        rate_limiter=mfa_account_rate_limiter,
+    )
+
+
+@app.post("/api/v1/auth/mfa/disable", tags=["authentication", "mfa"])
+def disable_mfa(
+    payload: MfaDisable,
+    session: SessionDep,
+    user: CurrentUser,
+):
+    from app.mfa_enrollment import disable_mfa as disable_mfa_factor
+
+    return disable_mfa_factor(
+        session,
+        user=user,
+        current_password=payload.current_password,
+        code=payload.code,
+        now=datetime.now(timezone.utc),
+        rate_limiter=mfa_account_rate_limiter,
+    )
+
+
+@app.post("/api/v1/auth/mfa/recovery-codes/regenerate", tags=["authentication", "mfa"])
+def regenerate_mfa_recovery_codes(
+    payload: MfaRecoveryRegenerate,
+    session: SessionDep,
+    user: CurrentUser,
+):
+    from app.mfa_enrollment import regenerate_recovery_codes
+
+    return regenerate_recovery_codes(
+        session,
+        user=user,
+        current_password=payload.current_password,
+        code=payload.code,
         now=datetime.now(timezone.utc),
         rate_limiter=mfa_account_rate_limiter,
     )
