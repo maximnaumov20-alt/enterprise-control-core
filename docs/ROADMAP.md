@@ -1,5 +1,7 @@
 # Product roadmap
 
+> Current repository/PR inventory: [Project status](PROJECT-STATUS.md). This roadmap distinguishes code in `main` from unmerged review candidates.
+
 ## Phase 0 - foundation
 - [x] Public repository and initial project structure
 - [x] FastAPI service and health endpoint
@@ -34,8 +36,24 @@
 - [x] Container image vulnerability scanning for unfixed critical vulnerabilities with Trivy
 - [x] Automated PostgreSQL integration coverage in Docker Compose CI (API smoke tests, tenant-backed records, and encrypted backup/restore recovery)
 - [ ] Installation and upgrade documentation
-- [ ] Implement optional TOTP MFA with encrypted secrets, replay prevention and one-time recovery codes (design: [MFA implementation](architecture/mfa-implementation.md); no MFA code is implemented yet)
+- [ ] Integrate and operationally accept optional TOTP MFA (implementation, encrypted secret storage, replay prevention, one-time recovery codes and frontend flow are proposed in [PR #148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148); CI, browser E2E and PostgreSQL concurrency checks passed on its recorded head, but it is not merged into `main` and still requires independent review, key provisioning/rotation and controlled deployment validation)
 - [ ] Independent security review
+
+## Pending reviewed changes (not yet part of `main`)
+
+The following work exists in open pull requests and must not be described as released functionality until merged:
+- [ ] MFA/security lifecycle: [PR #148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148)
+- [ ] Frontend CSP and browser security headers: [PR #137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137)
+- [ ] Session ownership regression coverage: [PR #138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138)
+- [ ] Rate-limiter expired-bucket cleanup: [PR #153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153)
+- [ ] S3 recovery-evidence retrieval tooling: [PR #154](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/154)
+- [ ] Dependency and lockfile automation: [PR #155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155)
+- [ ] Compatible Python dependency minimums: [PR #157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157)
+- [ ] Frontend/toolchain upgrade: [PR #160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160)
+- [ ] Automated AI PR reviewer: [PR #161](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/161) (Draft; workflow activation not yet verified)
+- [ ] Repository governance, audit and project-status documentation: [PR #136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) (includes the documentation previously stacked in PR #143)
+
+These PRs are review candidates, not completed roadmap items. Passing CI does not equal merge, release, independent security approval or production acceptance.
 
 ## Licensing and release governance
 - [ ] Complete third-party dependency and bundled-asset licence/provenance audit (initial audit register and release checklist added; lockfiles, release SBOM and verified notices still pending)
