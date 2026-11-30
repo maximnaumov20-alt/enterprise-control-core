@@ -48,7 +48,7 @@ This is implementation status, not production certification. The following valid
 
 ## CI evidence
 
-PR #205's seven required checks were reported successful before merge. The connector did not return a separate workflow run for the merge commit SHA, so post-merge CI for that exact SHA is **not verified here**. Do not treat pre-merge checks as post-merge evidence.
+PR #207 head `94366b975befa51c99500ae97ce737f88cc9dd65` passed all seven required checks before merge. ECC CI run [#815](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46409340707) and ECC Security Scan run [#625](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46409340765) both completed successfully. The PostgreSQL Compose smoke test, including all four MFA concurrency scenarios, passed. Optional `archive-recovery-evidence` was skipped and is not required. PR #207 was squash-merged as `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`.
 
 ## Readiness
 
