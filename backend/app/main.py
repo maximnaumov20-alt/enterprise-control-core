@@ -2378,7 +2378,7 @@ def verify_audit_event_integrity(
         .order_by(AuditEvent.id.asc())
     ).all()
     expected_previous = GENESIS_HASH
-    for event in events:
+    for event_index, event in enumerate(events):
         canonical = canonical_event_payload(
             organization_id=event.organization_id,
             actor_user_id=event.actor_user_id,
@@ -2392,7 +2392,7 @@ def verify_audit_event_integrity(
         if event.previous_hash != expected_previous or event.event_hash != expected_hash:
             return {
                 "status": "invalid",
-                "verified_events": max(0, events.index(event)),
+                "verified_events": event_index,
                 "first_invalid_event_id": event.id,
             }
         expected_previous = event.event_hash
