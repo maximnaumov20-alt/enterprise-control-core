@@ -155,7 +155,7 @@ Reviewed the current main branch and relevant files, including:
 
 **Risk:** Distributed attempts from multiple source IPs can avoid a single IP bucket while targeting the same account. In non-Compose deployments without Redis, the general login limiter falls back to process-local memory, which is not shared across multiple API workers.
 
-**Action:** Add privacy-conscious account-level throttling alongside IP/global controls, using normalized account identifiers with keyed hashing rather than storing raw attempted usernames. Require a shared Redis backend for multi-worker production deployments, and test distributed-worker behavior and denial-of-service trade-offs.
+**Action in this PR:** Add a second fixed-window limiter keyed by an HMAC-SHA-256 of the normalized attempted username, alongside the existing client-IP limiter. Production configuration requires shared Redis and readiness fails if it is unavailable. Regression coverage verifies that changing source IPs does not bypass the account bucket. Remaining validation: multi-worker deployment behavior and denial-of-service trade-offs need controlled operational testing.
 
 ### F-08 — Container and workflow supply-chain controls can be stronger
 
