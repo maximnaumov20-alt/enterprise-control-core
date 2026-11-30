@@ -147,15 +147,15 @@ Reviewed the current main branch and relevant files, including:
 
 **Action:** In a controlled non-production environment, validate least-privilege S3 permissions, versioning/Object Lock where required, key escrow and recovery, scheduled execution, alerting, download/decrypt/restore, and measured RPO/RTO. Do not use production data for this validation.
 
-### F-07 — Password login throttling is IP-scoped, not account-scoped
+### F-07 — Password login throttling and account lockout trade-off
 
 **Severity:** Medium security hardening  
-**Status:** Confirmed design limitation in reviewed login path  
-**Evidence:** `backend/app/main.py` keys the password-login limiter as `ecc:auth:login:{client_ip}`. The account-scoped MFA limiter is separate and does not protect the initial password-only authentication step.
+**Status:** Account-level control implemented in this PR; operational and abuse-resistance validation remain open  
+**Evidence:** The audited baseline keyed the password-login limiter only by client IP, allowing distributed attempts to avoid one IP bucket. This PR adds an account bucket derived from an HMAC-SHA-256 of the normalized attempted username. The account bucket is checked without mutation before password verification and increments only after failed authentication, so successful logins do not consume the failure budget. Production configuration requires shared Redis and readiness fails if it is unavailable.
 
-**Risk:** Distributed attempts from multiple source IPs can avoid a single IP bucket while targeting the same account. In non-Compose deployments without Redis, the general login limiter falls back to process-local memory, which is not shared across multiple API workers.
+**Risk:** An attacker can still intentionally consume the failure budget for a targeted account and temporarily deny legitimate login. The current default is 20 failed attempts per 300 seconds. Concurrent requests that pass the read-only pre-check before earlier failures are recorded may complete in flight; later requests are blocked. The IP limiter remains a separate coarse control. Multi-worker and denial-of-service behavior have not been operationally load-tested.
 
-**Action in this PR:** Add a second fixed-window limiter keyed by an HMAC-SHA-256 of the normalized attempted username, alongside the existing client-IP limiter. Production configuration requires shared Redis and readiness fails if it is unavailable. Regression coverage verifies that changing source IPs does not bypass the account bucket. Remaining validation: multi-worker deployment behavior and denial-of-service trade-offs need controlled operational testing.
+**Action in this PR:** Add HMAC-keyed account throttling, fail-closed Redis behavior, and regression coverage for cross-IP bypass, HMAC-only keys, Redis failure, readiness, and successful-login non-consumption. Remaining validation: controlled multi-worker concurrency, account lockout/DoS trade-offs, monitoring and recovery behavior.
 
 ### F-08 — Container and workflow supply-chain controls can be stronger
 
