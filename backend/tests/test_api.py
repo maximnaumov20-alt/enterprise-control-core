@@ -212,6 +212,35 @@ def test_readiness_endpoint_returns_503_when_database_is_unavailable(
     assert "internal database details" not in response.text
 
 
+def test_readiness_endpoint_requires_redis_when_shared_mfa_throttling_is_required(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def execute(self, statement):
+            return None
+
+    class Engine:
+        def connect(self):
+            return Connection()
+
+    monkeypatch.setattr(main, "engine", Engine())
+    monkeypatch.setattr(main, "redis_client", None)
+    monkeypatch.setattr(main, "MFA_RATE_LIMIT_REQUIRE_REDIS", True)
+
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == {
+        "status": "not_ready",
+        "checks": {"database": "ok", "redis": "required_but_not_configured"},
+    }
+
+
 def test_readiness_endpoint_returns_503_when_configured_redis_is_unavailable(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
