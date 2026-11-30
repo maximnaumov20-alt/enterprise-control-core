@@ -940,6 +940,12 @@ def readiness():
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={"status": "not_ready", "checks": checks},
             )
+    elif MFA_RATE_LIMIT_REQUIRE_REDIS:
+        checks["redis"] = "required_but_not_configured"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "not_ready", "checks": checks},
+        )
 
     return {"status": "ready", "checks": checks}
 
