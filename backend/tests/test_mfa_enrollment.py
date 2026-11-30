@@ -281,3 +281,121 @@ def test_disabling_mfa_rolls_back_all_changes_when_audit_write_fails(
     ).all()
     assert len(recovery_codes) == 10
     assert all(item.consumed_at is None for item in recovery_codes)
+
+
+def test_confirming_mfa_rolls_back_when_audit_write_fails(enrollment_context, monkeypatch):
+    import app.mfa_enrollment as enrollment_module
+
+    session, user, limiter = enrollment_context
+    now = datetime.now(timezone.utc)
+    started = _start(session, user, limiter, now)
+    auth_session = AuthSession(
+        id=str(uuid4()),
+        organization_id=user.organization_id,
+        user_id=user.id,
+        token_version=user.token_version,
+        created_at=now,
+        last_seen_at=now,
+        expires_at=now + timedelta(minutes=20),
+    )
+    session.add(auth_session)
+    session.commit()
+    initial_token_version = user.token_version
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("simulated audit persistence failure")
+
+    monkeypatch.setattr(enrollment_module, "record_audit", fail_audit)
+    with pytest.raises(RuntimeError, match="simulated audit persistence failure"):
+        _confirm(session, user, limiter, started["secret"], now)
+
+    # Model the request/session teardown rollback after the exception escapes.
+    session.rollback()
+    session.refresh(user)
+    session.refresh(auth_session)
+    credential = session.get(MfaCredential, (user.organization_id, user.id))
+    recovery_codes = session.scalars(
+        select(MfaRecoveryCode).where(
+            MfaRecoveryCode.organization_id == user.organization_id,
+            MfaRecoveryCode.user_id == user.id,
+        )
+    ).all()
+
+    assert credential is not None
+    assert credential.enabled_at is None
+    assert credential.pending_expires_at is not None
+    assert credential.last_used_counter is None
+    assert recovery_codes == []
+    assert user.token_version == initial_token_version
+    assert auth_session.revoked_at is None
+
+
+def test_recovery_code_regeneration_rolls_back_when_audit_write_fails(
+    enrollment_context, monkeypatch
+):
+    import app.mfa_enrollment as enrollment_module
+
+    session, user, limiter = enrollment_context
+    now = datetime.now(timezone.utc)
+    started = _start(session, user, limiter, now)
+    initial = _confirm(session, user, limiter, started["secret"], now)
+    auth_session = AuthSession(
+        id=str(uuid4()),
+        organization_id=user.organization_id,
+        user_id=user.id,
+        token_version=user.token_version,
+        created_at=now,
+        last_seen_at=now,
+        expires_at=now + timedelta(minutes=20),
+    )
+    session.add(auth_session)
+    session.commit()
+
+    credential = session.get(MfaCredential, (user.organization_id, user.id))
+    assert credential is not None
+    initial_counter = credential.last_used_counter
+    initial_codes = {
+        row.id: row.code_hash
+        for row in session.scalars(
+            select(MfaRecoveryCode).where(
+                MfaRecoveryCode.organization_id == user.organization_id,
+                MfaRecoveryCode.user_id == user.id,
+            )
+        ).all()
+    }
+    initial_token_version = user.token_version
+    next_step = now + timedelta(seconds=30)
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("simulated audit persistence failure")
+
+    monkeypatch.setattr(enrollment_module, "record_audit", fail_audit)
+    with pytest.raises(RuntimeError, match="simulated audit persistence failure"):
+        regenerate_recovery_codes(
+            session,
+            user=user,
+            current_password="correct-password-123",
+            code=totp_code(started["secret"], timestamp=next_step.timestamp()),
+            now=next_step,
+            rate_limiter=limiter,
+        )
+
+    # Model the request/session teardown rollback after the exception escapes.
+    session.rollback()
+    session.refresh(user)
+    session.refresh(auth_session)
+    session.refresh(credential)
+    restored_codes = {
+        row.id: row.code_hash
+        for row in session.scalars(
+            select(MfaRecoveryCode).where(
+                MfaRecoveryCode.organization_id == user.organization_id,
+                MfaRecoveryCode.user_id == user.id,
+            )
+        ).all()
+    }
+
+    assert restored_codes == initial_codes
+    assert credential.last_used_counter == initial_counter
+    assert user.token_version == initial_token_version
+    assert auth_session.revoked_at is None
