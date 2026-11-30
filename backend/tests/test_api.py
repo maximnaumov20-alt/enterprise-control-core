@@ -587,11 +587,40 @@ def test_account_login_rate_limit_applies_across_client_ips(client: TestClient) 
     assert int(blocked.headers["Retry-After"]) > 0
 
 
+def test_successful_login_does_not_consume_account_failure_budget(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class RecordingLimiter:
+        def __init__(self) -> None:
+            self.failure_count = 0
+
+        def is_limited(self, key: str) -> int | None:
+            return None
+
+        def record_failure(self, key: str) -> int | None:
+            self.failure_count += 1
+            return None
+
+    limiter = RecordingLimiter()
+    monkeypatch.setattr(main, "login_account_rate_limiter", limiter)
+
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    )
+
+    assert response.status_code == 200
+    assert limiter.failure_count == 0
+
+
 def test_account_login_rate_limit_fails_closed_when_store_errors(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class UnavailableLimiter:
-        def check(self, key: str) -> int | None:
+        def is_limited(self, key: str) -> int | None:
+            raise RuntimeError("simulated Redis outage")
+
+        def record_failure(self, key: str) -> int | None:
             raise RuntimeError("simulated Redis outage")
 
     monkeypatch.setattr(main, "login_account_rate_limiter", UnavailableLimiter())
@@ -610,8 +639,11 @@ def test_account_login_rate_limit_uses_hmac_key_not_raw_username(
     observed_keys: list[str] = []
 
     class RecordingLimiter:
-        def check(self, key: str) -> int | None:
+        def is_limited(self, key: str) -> int | None:
             observed_keys.append(key)
+            return None
+
+        def record_failure(self, key: str) -> int | None:
             return None
 
     monkeypatch.setattr(main, "login_account_rate_limiter", RecordingLimiter())
