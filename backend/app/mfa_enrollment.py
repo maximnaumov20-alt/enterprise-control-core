@@ -170,9 +170,11 @@ def confirm_enrollment(
     user: User,
     code: str,
     now: datetime,
+    rate_limiter: AccountMfaRateLimiter,
 ) -> dict:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
+    _require_rate_limit(user, rate_limiter)
     now = _utc(now)
     credential = session.get(MfaCredential, (user.organization_id, user.id))
     if (
@@ -202,7 +204,12 @@ def confirm_enrollment(
         now=now,
     ):
         session.rollback()
-        raise HTTPException(status_code=400, detail="Invalid authenticator code or expired enrollment")
+        _record_failed_proof(
+            session, user, rate_limiter,
+            action="mfa.enrollment_confirmation_failed",
+            entity_id=str(user.id),
+        )
+        raise HTTPException(status_code=401, detail="Invalid authenticator code or expired enrollment")
 
     try:
         recovery_codes = issue_recovery_codes(
