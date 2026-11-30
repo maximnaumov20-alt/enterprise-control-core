@@ -27,14 +27,14 @@
 ## Phase 2 - operational readiness
 - [ ] Backup and restore procedures (local encrypted backup/restore, PostgreSQL recovery CI test, S3 uploader with full read-back checksum verification, locked backup/upload orchestration and offline fake-AWS uploader tests added; real-host scheduling, live provider upload/download recovery, immutable retention and measured RPO/RTO pending)
 - [ ] Structured logs and monitoring
-- [x] Baseline frontend security headers
+- [x] Baseline frontend security headers and strict SPA CSP (PR #167; Swagger `/docs` is deliberately scoped separately)
 - [x] Login rate limiting with shared Redis counters
 - [ ] Additional API security headers and deployment hardening (API responses now set `Cache-Control: no-store` and `Pragma: no-cache`; HTTPS, secrets management, network controls and remaining deployment hardening are still pending)
 - [x] Python and npm dependency vulnerability scanning in GitHub Actions (`pip-audit`, `npm audit`)
 - [x] Container image vulnerability scanning for unfixed critical vulnerabilities with Trivy
 - [x] Automated PostgreSQL integration coverage in Docker Compose CI (API smoke tests, tenant-backed records, and encrypted backup/restore recovery)
 - [ ] Installation and upgrade documentation
-- [ ] Implement optional TOTP MFA with encrypted secrets, replay prevention and one-time recovery codes (design: [MFA implementation](architecture/mfa-implementation.md); no MFA code is implemented yet)
+- [ ] Integrate and operationally accept optional TOTP MFA with encrypted secrets, replay prevention and one-time recovery codes (implementation and automated tests are in open [PR #148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148); not yet in `main`; key provisioning/rotation, independent review and controlled deployment validation remain)
 - [ ] Independent security review
 
 ## Licensing and release governance
@@ -50,3 +50,13 @@
 - [ ] Support and subscription operations
 
 Commercial functionality must not be represented as implemented until it exists, is tested and is documented.
+
+
+## Current-main integration notes (2026-11-30)
+
+The following changes are already in `main` and must not be tracked as pending PR work:
+- Persisted session ownership/revocation regression coverage (PR #165).
+- Periodic cleanup of expired in-memory login rate-limit buckets, with regression coverage (PR #166).
+- Strict SPA Content Security Policy and additional browser security headers, with Docker smoke assertions (PR #167).
+
+See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-11-30 main refresh audit](audits/2026-11-30-main-refresh.md) for the current baseline. Older full audits are historical snapshots; their commit hashes and PR inventories are not current.
