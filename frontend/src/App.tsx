@@ -67,6 +67,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
   const [section, setSection] = useState<"assets" | "software" | "maintenance" | "employees" | "users" | "audit" | "security">("assets");
   const [authSessions, setAuthSessions] = useState<AuthSession[]>([]);
@@ -124,16 +126,44 @@ export default function App() {
     setError("");
     try {
       const result = await api.login(email.trim().toLowerCase(), password);
+      setPassword("");
+      if (result.mfa_required && result.challenge_token) {
+        setMfaChallengeToken(result.challenge_token);
+        setMfaCode("");
+        return;
+      }
+      if (!result.access_token) throw new Error("Сервер не вернул токен доступа");
       setAccessToken(result.access_token);
       const user = await api.me();
       setCurrentUser(user);
       setToken(result.access_token);
-      setPassword("");
     } catch (e) {
       setAccessToken(null);
       setToken(null);
       setCurrentUser(null);
       setError(e instanceof Error ? e.message : "Не удалось войти");
+    } finally { setLoginLoading(false); }
+  }
+
+  async function handleMfaLogin(event: FormEvent) {
+    event.preventDefault();
+    if (!mfaChallengeToken) return;
+    setLoginLoading(true);
+    setError("");
+    try {
+      const result = await api.verifyMfaLogin(mfaChallengeToken, mfaCode.trim());
+      if (!result.access_token) throw new Error("Сервер не вернул токен доступа");
+      setAccessToken(result.access_token);
+      const user = await api.me();
+      setCurrentUser(user);
+      setToken(result.access_token);
+      setMfaChallengeToken(null);
+      setMfaCode("");
+    } catch (e) {
+      setAccessToken(null);
+      setToken(null);
+      setCurrentUser(null);
+      setError(e instanceof Error ? e.message : "Не удалось подтвердить второй фактор");
     } finally { setLoginLoading(false); }
   }
 
@@ -547,7 +577,16 @@ export default function App() {
   }
 
   if (!token || !currentUser) return <div className="login-shell">
-    <form className="login-card" onSubmit={handleLogin}>
+    {mfaChallengeToken ? <form className="login-card" onSubmit={handleMfaLogin}>
+      <div className="brand login-brand"><div className="brand-mark">E</div><div><strong>ECC</strong><span>CONTROL CENTER</span></div></div>
+      <div className="eyebrow">ДВУХФАКТОРНАЯ АУТЕНТИФИКАЦИЯ</div>
+      <h1>Подтвердите вход</h1>
+      <p>Введите одноразовый код приложения-аутентификатора или резервный код.</p>
+      {error && <div className="alert">{error}</div>}
+      <label>Код подтверждения<input required autoComplete="one-time-code" inputMode="text" maxLength={64} value={mfaCode} onChange={e => setMfaCode(e.target.value)} /></label>
+      <button className="primary" type="submit" disabled={loginLoading || mfaCode.trim().length < 6}>{loginLoading ? "Проверка..." : "Подтвердить вход"}</button>
+      <button className="subtle" type="button" disabled={loginLoading} onClick={() => { setMfaChallengeToken(null); setMfaCode(""); setError(""); }}>Вернуться ко входу</button>
+    </form> : <form className="login-card" onSubmit={handleLogin}>
       <div className="brand login-brand"><div className="brand-mark">E</div><div><strong>ECC</strong><span>CONTROL CENTER</span></div></div>
       <div className="eyebrow">ЗАЩИЩЁННЫЙ ДОСТУП</div>
       <h1>Вход в систему</h1>
@@ -556,7 +595,7 @@ export default function App() {
       <label>Электронная почта<input type="email" required autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Пароль<input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
       <button className="primary" type="submit" disabled={loginLoading}>{loginLoading ? "Вход..." : "Войти"}</button>
-    </form>
+    </form>}
   </div>;
 
   return <div className="app-shell">
