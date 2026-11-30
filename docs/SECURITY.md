@@ -10,6 +10,7 @@ ECC remains an early-development project and is not production-certified. Do not
 - API access uses signed bearer tokens, persisted sessions and server-side role checks.
 - MFA TOTP secrets are encrypted with AES-256-GCM using a separate `ECC_MFA_ENCRYPTION_KEY`; tenant identifiers are bound as associated data.
 - MFA enrollment, second-factor login, atomic TOTP replay prevention, account-scoped throttling, recovery-code issuance and one-time consumption, session invalidation and frontend controls are implemented.
+- Password login throttling is enforced independently by client IP and a SHA-256 pseudonymous account key. Production deployments require shared Redis for both dimensions; readiness fails when that shared store is unavailable or missing.
 - PostgreSQL regression coverage exercises MFA concurrency and login API scenarios.
 - Tenant-scoped audit events are linked by SHA-256 hashes. Existing records are backfilled, writers serialize on the organization row on databases supporting row-level locks, and administrators can verify their organization's chain through `GET /api/v1/audit-events/integrity`.
 - PostgreSQL backups require encryption by default. Plaintext opt-out is intended only for isolated synthetic development/test use.
@@ -26,6 +27,7 @@ ECC remains an early-development project and is not production-certified. Do not
 - No independent penetration test, formal compliance assessment or production security certification is confirmed.
 - Deployment still requires HTTPS at the public edge, secure secret storage, restrictive network rules, monitoring, alerting and incident response.
 - Password reset, email verification, refresh-token rotation and self-service tenant signup are not implemented.
+- Login throttling is temporary fixed-window protection, not a substitute for credential-stuffing detection, adaptive risk controls or monitoring.
 
 ## Minimum requirements before production
 
