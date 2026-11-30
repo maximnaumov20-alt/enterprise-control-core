@@ -61,7 +61,7 @@ CI workflow включает Python compile/tests, backup/restore regression tes
 
 ### MFA
 
-MFA в main отсутствует. PR #148 содержит реализацию TOTP, AES-GCM шифрование секретов, replay prevention, recovery codes, rate limiting, отзыв сессий, frontend flow, E2E и PostgreSQL concurrency tests. На последнем head PR #148 `372ba49111568d75442d60e3604104f89a75ea80` четыре workflow (ECC CI, Security Scan, browser E2E и PostgreSQL concurrency) были повторно запущены; на момент последней проверки они ещё выполнялись. Предыдущий проверенный head проходил эти наборы успешно. PR остаётся открытым и не слит.
+MFA в main отсутствует. PR #148 содержит реализацию TOTP, AES-GCM шифрование секретов, replay prevention, recovery codes, rate limiting, отзыв сессий, frontend flow, E2E и PostgreSQL concurrency tests. На последнем head PR #148 `372ba49111568d75442d60e3604104f89a75ea80` все четыре workflow завершились успешно: [ECC CI](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360118822), [Security Scan](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360118685), [browser E2E](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360118781) и [PostgreSQL concurrency](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360118717). PR остаётся открытым и не слит.
 
 PR #148 большой: 45 файлов, около 3,980 добавлений; сравнение с текущим main показывает 143 commits ahead и 3 behind. Перед merge требуется внимательное ревью всего итогового diff и проверка интеграционной истории, а не только доверие зелёным workflow.
 
@@ -69,7 +69,7 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 
 ## 5. Открытые PR и интеграция
 
-До последнего обновления ветки последние обнаруженные проверки большинства PR завершились успешно на их собственных SHA. PR #148 на новом head `372ba49111568d75442d60e3604104f89a75ea80` повторно проверяется; на момент обновления ECC CI, Security Scan и browser E2E выполнялись, PostgreSQL concurrency также выполнялся.
+До последнего обновления ветки последние обнаруженные проверки большинства PR завершились успешно на их собственных SHA. PR #148 на head `372ba49111568d75442d60e3604104f89a75ea80` прошёл ECC CI, Security Scan, browser E2E и PostgreSQL concurrency; PR остаётся 3 commits behind main.
 
 | PR | Назначение | Статус |
 |---|---|---|
@@ -78,7 +78,7 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 | [#155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155) | GitHub Actions и lockfile verification | CI/Security/lock verification success; открыт |
 | [#154](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/154) | Получение recovery evidence из S3 | CI/Security success; открыт |
 | [#153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153) | Очистка просроченных in-memory rate-limit buckets | CI/Security success; открыт |
-| [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | MFA, auth hardening и audit stack | Latest head checks running; previous head checks passed |
+| [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | MFA, auth hardening и audit stack | Latest head ECC CI/Security/E2E/PostgreSQL concurrency: success; 3 commits behind main |
 | [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Session ownership/revocation tests | CI/Security success; открыт |
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP и browser response headers | CI/Security success; открыт |
 | [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Previous head ECC CI/Security: success; latest audit-document update checks running; 3 commits behind main |
