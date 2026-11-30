@@ -40,6 +40,8 @@ jobs:
           pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-dev.lock backend/requirements-dev.in
 
       - name: Create or update dependency-lock pull request
+        id: create_or_update_pr
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
