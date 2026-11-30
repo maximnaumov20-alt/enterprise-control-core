@@ -57,43 +57,41 @@ All listed PRs are open and unmerged. CI results below are tied to the exact SHA
 
 The GitHub branches API returned **143 branch refs**: `main`, 10 open-PR heads and **132 refs not attached to an open PR**.
 
-**Ancestry comparison completed for all 132 non-PR refs** against `main`. Selected historical MFA refs were additionally compared with PR #148 to distinguish superseded work from unique changes.
+The 132 non-PR refs were cross-referenced against the full retrieved PR history (159 PRs) and ancestry-compared with `main`. Selected historical MFA refs were additionally compared with PR #148.
 
-### Confirmed cleanup candidates
+### Provenance inventory
 
-These branches have no unique change that needs to be ported before eventual removal:
+| Category | Branch refs | Interpretation |
+|---|---:|---|
+| Open PR heads | 10 | Active; retain |
+| Merged PR heads | 97 | Their PRs are merged; routine cleanup candidates after checking external references |
+| Closed, unmerged PR heads | 34 | Do not delete by default; inspect for superseded or unique work |
+| No matching PR | 1 | `ci/verify-python-lockfile-drift`; 27 behind `main`, zero ahead |
+| Main | 1 | Protected baseline; retain |
+
+### Confirmed superseded candidates
+
+Eight non-active refs have no unique change that needs to be ported before eventual removal:
 
 | Branch | Evidence | Classification |
 |---|---|---|
 | `ci/verify-python-lockfile-drift` | 0 commits ahead, 27 behind `main` | Fully superseded |
-| `dependabot/github_actions/actions/checkout-7` | Its `actions/checkout@v7` updates are already present in PR #155; its older workflow snapshots omit newer main checks | Superseded by #155 |
-| `fix/no-op-employee-update-audit-main` | No-op employee audit regression is covered by current `main`; branch code predates current version checks and transaction handling | Superseded |
-| `fix/no-op-maintenance-license-audit` | No-op maintenance and license audit tests are covered by current `main`; branch code is substantially behind current implementation | Superseded |
-| `fix/no-op-user-update-audit-main` | No-op user audit regression is covered by current `main`; branch code predates current version checks and transaction handling | Superseded |
+| `dependabot/github_actions/actions/checkout-7` | Its only unique workflow change is `actions/checkout@v7`, already present in #155; its older CI snapshot omits newer main checks | Superseded by #155 |
+| `fix/no-op-employee-update-audit-main` | Regression coverage is present in current `main`; branch code predates current version checks and transaction handling | Superseded; PR #46 merged |
+| `fix/no-op-maintenance-license-audit` | No-op maintenance/license tests are present in current `main`; branch code is behind current implementation | Superseded; PR #48 merged |
+| `fix/no-op-user-update-audit-main` | No-op user audit regression is present in current `main`; branch code predates current version checks and transaction handling | Superseded; PR #50 merged |
 | `feat/mfa-enrollment-login-recovery` | 0 commits ahead of PR #148 | Superseded by #148 |
 | `feat/mfa-frontend-flow` | 0 commits ahead of PR #148 | Superseded by #148 |
 | `docs/refresh-mfa-roadmap-status` | 0 commits ahead of PR #148 | Superseded by #148 |
 
-These are **candidates**, not deleted refs. Before deletion, verify no external automation, deployment, release, or personal workflow still references them.
+The three no-op branches above are already counted among the 97 merged PR refs. Therefore the eight listed refs represent **five additional candidates** beyond the merged-PR group.
 
-### Retain for now
+### Retention decisions
 
-The remaining historical refs were compared and contain unique or diverged work that cannot be safely discarded based on ancestry alone. They include changes related to:
-- backend transaction boundaries, optimistic locking and audit snapshots;
-- tenant isolation, RBAC and authentication regressions;
-- backup/restore, S3 transfer and recovery-drill coverage;
-- trusted-proxy validation and deployment hardening;
-- runtime monitoring and container readiness;
-- dependency lock generation and frontend/API readiness.
-
-Several branches have old snapshots that differ from current `main`; their unique commits must be checked against the active PR queue before porting or deleting. No branch was removed as part of this pass.
-
-### Current limitations and next cleanup action
-
-- **132/132** non-PR branch refs have been ancestry-compared.
-- **8** branches are confirmed superseded candidates listed above.
-- The other **124** refs remain retained pending unique-change mapping or because they contain potentially useful work.
-- The connected GitHub integration exposes branch creation and ref updates but no branch-delete operation. Deletion was therefore not attempted.
+- **102 total cleanup candidates:** 97 refs associated with merged PRs, plus five additional refs verified as superseded or fully behind.
+- **30 closed/unmerged refs retained:** their branches may contain unported unique changes or require more detailed equivalence checks.
+- No candidate was deleted. Before deleting any candidate, verify no external workflow, deployment, release, or local process references it.
+- The connected GitHub integration does not expose a branch-delete operation. Deletion was therefore not attempted.
 - No new branches were created, no PRs were merged, and `main` was not changed.
 
 ## Remaining release blockers
