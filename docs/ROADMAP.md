@@ -66,7 +66,7 @@ The following changes are already in `main` and must not be tracked as pending P
 - Strict SPA Content Security Policy and browser security headers with Docker smoke assertions (PR #167).
 - S3 recovery-evidence downloader with offline fake-AWS regression coverage (PR #183).
 - React 19/Vite 8.4 frontend, refreshed Python dependencies and deterministic lock verification (PRs #174 and #188).
-- Repository branch cleanup with exact-SHA and PR-provenance checks; the latest inventory contains `main` plus one preserved archive branch for the closed legacy PR #148.
+- Repository branch cleanup with exact-SHA and PR-provenance checks; the prior cleanup snapshot contained `main` plus the preserved archive branch for closed PR #148. The PR #207 source branch remained after merge and still needs safe remote cleanup.
 
 See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audits/2026-11-30-post-integration-refresh.md) for the verified baseline. Older full audits are historical snapshots; their commit hashes and PR inventories are not current.
 
