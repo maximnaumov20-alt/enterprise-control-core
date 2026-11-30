@@ -11,7 +11,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Keep the bootstrap installer patched independently of the application lockfile.
-RUN python -m pip install --no-cache-dir --upgrade "pip==26.2.0"
+RUN python -m pip install --no-cache-dir --upgrade --no-deps --require-hashes \
+    "pip==26.2.2 --hash=sha256:fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70"
 
 COPY backend/requirements-runtime.lock ./requirements.lock
 RUN python -m pip install --no-cache-dir --require-hashes -r requirements.lock
