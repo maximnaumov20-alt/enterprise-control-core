@@ -9,13 +9,13 @@ The repository has an active branch ruleset named **Protect main** (ruleset ID `
 The active ruleset currently enforces:
 
 - pull requests before merging;
-- one required approving review;
+- zero required approving reviews (single-owner configuration; AI comments are advisory and do not count as approvals);
 - dismissal of stale approvals after new commits;
 - resolution of review conversations;
 - required status checks, with branches required to be up to date;
 - branch deletion blocked;
 - non-fast-forward updates (force pushes) blocked;
-- no bypass actors.
+- no bypass actors;\n- extra approval for unattributed changes remains enabled.
 
 The seven required status checks are:
 
@@ -29,7 +29,7 @@ The seven required status checks are:
 
 Do not add `archive-recovery-evidence` as a required PR check: it runs only for successful pushes to `main`, not for pull requests.
 
-**Operational consequence:** a PR needs an approving review from another eligible reviewer as well as all seven checks. A PR author cannot provide independent review of their own changes. If the repository has only one active maintainer, this policy intentionally prevents self-approved merges; arrange a trusted second reviewer rather than bypassing the rule.
+**Operational consequence (verified 2026-11-30):** the ruleset does not require a human approving review for ordinary PRs. All seven status checks, strict up-to-date branches, review-thread resolution, deletion/force-push restrictions and the no-bypass policy remain active. AI review comments are advisory and are not independent human approval. The `require_extra_approval_for_unattributed_changes` rule remains enabled; this is a separate safeguard for unattributed changes.
 
 The classic branch-protection endpoint may be unavailable to a connected integration. That does not mean the active ruleset is inactive; the repository rulesets API was read successfully.
 
@@ -38,7 +38,7 @@ The classic branch-protection endpoint may be unavailable to a connected integra
 In **Settings → Rules → Rulesets → Protect main**:
 
 1. Keep enforcement set to **Active** and target exactly `refs/heads/main`.
-2. Keep **Require a pull request before merging**, one required approval, dismissal of stale approvals, review-thread resolution, deletion restriction and force-push restriction enabled.
+2. Keep **Require a pull request before merging**, zero required approving reviews under the current single-owner policy, dismissal of stale reviews, review-thread resolution, deletion restriction and force-push restriction enabled.
 3. Keep the seven required status checks aligned with actual workflow job names. Recheck them whenever workflow job names change.
 4. Keep the up-to-date-branch requirement only while the team can regularly update feature branches without bypassing the checks.
 5. Do not grant routine bypass to administrators or automation. Keep any emergency bypass narrow, documented and audited.
@@ -58,11 +58,11 @@ If using classic branch protection as well, first understand how it combines wit
 
 ## Verification record
 
-The live ruleset was read on 2026-11-29. Its returned configuration showed:
+The live ruleset was read on 2026-11-30. Its returned configuration showed:
 
 - enforcement: `active`;
 - target: `refs/heads/main`;
-- one required approving review;
+- zero required approving reviews;
 - stale approvals dismissed on new commits;
 - review-thread resolution required;
 - seven required status checks with strict up-to-date policy;
