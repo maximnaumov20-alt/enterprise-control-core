@@ -40,7 +40,7 @@
 - [ ] Installation and upgrade documentation
 - [x] Add isolated TOTP primitives, encrypted per-user secret storage, tenant-scoped MFA credential schema and atomic replay-counter persistence (PRs #192–#195; automated unit/schema tests are in `main`)
 - [x] Implement MFA enrollment, login challenge, TOTP/recovery-code verification, one-time recovery-code issuance/consumption, account-scoped throttling, session revocation and frontend security controls (PRs #197–#205)
-- [ ] Validate the complete MFA journey against PostgreSQL, including concurrency/locking, challenge expiry and throttling behavior; complete operational key provisioning/rotation, independent review and controlled rollout
+- [ ] Validate the complete MFA journey against PostgreSQL, including challenge expiry and throttling behavior; targeted concurrency/locking regressions for TOTP replay, login challenge consumption, recovery-code consumption and concurrent recovery-code replacement passed in CI (PR #207). Complete operational key provisioning/rotation, independent review and controlled rollout.
 - [ ] Independent security review
 
 ## Licensing and release governance
