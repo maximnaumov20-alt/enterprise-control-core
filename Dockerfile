@@ -5,6 +5,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Apply current Debian security updates to packages inherited from the pinned base image.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
+# Keep the bootstrap installer patched independently of the application lockfile.
+RUN python -m pip install --no-cache-dir --upgrade "pip==26.2.0"
+
 COPY backend/requirements-runtime.lock ./requirements.lock
 RUN python -m pip install --no-cache-dir --require-hashes -r requirements.lock
 
