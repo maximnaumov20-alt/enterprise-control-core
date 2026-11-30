@@ -34,7 +34,7 @@ ECC уже является содержательной разработчес�
 
 После merge PR #164 workflow очистки завершился успешно: [run #46359498027](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498027). Число веток сократилось с 29 до 11, то есть удалено 18 superseded/retired refs. Проверка сохранности подтверждена списком оставшихся refs: `main`, все 9 heads открытых PR и отдельная ветка Dependabot.
 
-**Защита main:** API веток возвращает `protected: true`. Подробную конфигурацию ruleset и обязательных checks повторно прочитать не удалось: GitHub API вернул 403 для endpoint branch protection. Поэтому включённость защиты подтверждена, но полный набор её текущих правил в этом аудите не сертифицирован.
+**Защита main проверена напрямую через GitHub Rulesets API:** ruleset `Protect main` (ID `28054326`) имеет enforcement `active` и нацелен только на `refs/heads/main`, без исключений. Обязателен PR; требуется 0 approving reviews (одиночный владелец, AI-комментарии не являются одобрением); stale approvals сбрасываются после новых commits; требуется разрешение review threads; включено дополнительное одобрение для unattributed changes. Включены блокировка удаления ветки и force-push. Обязательны 7 checks со строгим требованием актуальности ветки: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, `Container image vulnerability scan`. Bypass actors отсутствуют, текущий пользователь не может обходить правила. Browser E2E и MFA PostgreSQL concurrency пока не входят в эти 7 required checks.
 
 ## 3. CI и Security Scan
 
