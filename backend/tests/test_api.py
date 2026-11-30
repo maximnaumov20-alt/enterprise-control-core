@@ -25,6 +25,7 @@ from app.mfa_recovery import hash_recovery_code
 def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     monkeypatch.setattr(main, "SECRET_KEY", "test-only-secret-key-that-is-longer-than-32-bytes")
     monkeypatch.setattr(main, "login_rate_limiter", main.LoginRateLimiter(max_attempts=10, window_seconds=60))
+    monkeypatch.setattr(main, "login_account_rate_limiter", main.LoginRateLimiter(max_attempts=10, window_seconds=60))
     monkeypatch.setattr(
         main, "mfa_account_rate_limiter",
         AccountMfaRateLimiter(max_attempts=5, window_seconds=300, require_shared_store=False),
@@ -221,6 +222,36 @@ def test_readiness_endpoint_returns_503_when_database_is_unavailable(
         "checks": {"database": "unavailable", "redis": "not_configured"},
     }
     assert "internal database details" not in response.text
+
+
+def test_readiness_endpoint_requires_redis_when_shared_login_throttling_is_required(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def execute(self, statement):
+            return None
+
+    class Engine:
+        def connect(self):
+            return Connection()
+
+    monkeypatch.setattr(main, "engine", Engine())
+    monkeypatch.setattr(main, "redis_client", None)
+    monkeypatch.setattr(main, "AUTH_RATE_LIMIT_REQUIRE_REDIS", True)
+    monkeypatch.setattr(main, "MFA_RATE_LIMIT_REQUIRE_REDIS", False)
+
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == {
+        "status": "not_ready",
+        "checks": {"database": "ok", "redis": "required_but_not_configured"},
+    }
 
 
 def test_readiness_endpoint_requires_redis_when_shared_mfa_throttling_is_required(
@@ -536,6 +567,24 @@ def test_login_rate_limit_returns_429_after_ten_attempts(client: TestClient) -> 
     assert limited.status_code == 429
     assert int(limited.headers["Retry-After"]) > 0
     assert "Too many login attempts" in limited.json()["detail"]
+
+
+def test_account_login_rate_limit_applies_across_client_ips(client: TestClient) -> None:
+    for attempt in range(10):
+        response = client.post(
+            "/api/v1/auth/token",
+            data={"username": "admin.a@example.com", "password": "wrong-password"},
+            headers={"X-Real-IP": f"203.0.113.{attempt + 1}"},
+        )
+        assert response.status_code == 401
+
+    blocked = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+        headers={"X-Real-IP": "203.0.113.99"},
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
 
 
 def test_login_rate_limit_cannot_be_bypassed_with_forwarded_header(client: TestClient) -> None:
