@@ -1769,9 +1769,6 @@ def test_user_role_and_activation_changes_have_specific_audit_events(client: Tes
         "previous_role": "editor",
         "new_role": "viewer",
     }
-    assert role_events[0]["organization_id"] == editor["organization_id"]
-    assert role_events[0]["actor_user_id"] == 1
-
     state_events = {
         event["action"]: event["details"]
         for event in target_events
@@ -1781,6 +1778,15 @@ def test_user_role_and_activation_changes_have_specific_audit_events(client: Tes
         "user.deactivated": {"previous_is_active": True, "new_is_active": False},
         "user.reactivated": {"previous_is_active": False, "new_is_active": True},
     }
+
+    with app.state.test_session_factory() as session:
+        persisted_role_event = session.scalar(select(AuditEvent).where(
+            AuditEvent.action == "user.role_changed",
+            AuditEvent.entity_id == str(editor["id"]),
+        ))
+        assert persisted_role_event is not None
+        assert persisted_role_event.organization_id == editor["organization_id"]
+        assert persisted_role_event.actor_user_id == 1
 
 
 def test_cross_tenant_write_endpoints_and_audit_are_isolated(client: TestClient) -> None:
