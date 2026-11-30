@@ -32,7 +32,7 @@ ECC уже является содержательной разработчес�
 - PR #164 успешно объединён в main.
 - корневой LICENSE отсутствует, GitHub repository metadata не указывает лицензию.
 
-После merge PR #164 workflow очистки завершился успешно: [run #46359498027](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498027). Число веток сократилось с 29 до 11, то есть удалено 18 superseded/retired refs. Проверка сохранности подтверждена списком оставшихся refs: `main`, все 9 heads открытых PR и отдельная ветка Dependabot.
+После merge PR #164 workflow очистки завершился успешно: [run #46359498027](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498027). Число веток после очистки PR #164 составляло 11 (удалено 18 superseded/retired refs). После переноса тестов из закрытого PR #138 в новый PR #165 осталось 12 refs: `main`, 9 heads открытых PR, отдельная ветка Dependabot и сохранённый head закрытого PR #138; последний оставлен до подтверждения успешной интеграции замены.
 
 **Защита main проверена напрямую через GitHub Rulesets API:** ruleset `Protect main` (ID `28054326`) имеет enforcement `active` и нацелен только на `refs/heads/main`, без исключений. Обязателен PR; требуется 0 approving reviews (одиночный владелец, AI-комментарии не являются одобрением); stale approvals сбрасываются после новых commits; требуется разрешение review threads; включено дополнительное одобрение для unattributed changes. Включены блокировка удаления ветки и force-push. Обязательны 7 checks со строгим требованием актуальности ветки: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, `Container image vulnerability scan`. Bypass actors отсутствуют, текущий пользователь не может обходить правила. Browser E2E и MFA PostgreSQL concurrency пока не входят в эти 7 required checks.
 
@@ -79,11 +79,11 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 | [#154](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/154) | Получение recovery evidence из S3 | CI/Security success; открыт |
 | [#153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153) | Очистка просроченных in-memory rate-limit buckets | CI/Security success; открыт |
 | [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | MFA, auth hardening и audit stack | Latest head ECC CI/Security/E2E/PostgreSQL concurrency: success; 3 commits behind main |
-| [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Session ownership/revocation tests | CI/Security success; открыт |
+| [#165](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/165) | Session ownership/revocation tests, перенесены на актуальный main | CI/Security выполняются; открыт |
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP и browser response headers | CI/Security success; открыт |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Previous head ECC CI/Security: success; latest audit-document update checks running; 3 commits behind main |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Latest head ECC CI/Security success; 39 commits ahead, 3 behind main |
 
-Текущий head PR #136 `907fcbe86749bd7ce8b895f97afe4b7fb0d4dd51` прошёл ECC CI и Security Scan, включая PostgreSQL Compose smoke test: [ECC CI #46360747977](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360747977), [Security Scan #46360747920](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360747920). Все 9 открытых PR отстают от текущего main на 3 коммита; правила репозитория требуют актуальности ветки, поэтому их нельзя объединять до безопасного обновления и повторного прохождения обязательных проверок. PR #136 содержит 38 commits ahead, PR #148 — 143 commits ahead относительно main; оба требуют контролируемой интеграции.
+Текущий head PR #136 `fd1e04fa920c470eb6bc9ecd386a8d8cc8e077ba` прошёл ECC CI и Security Scan: [ECC CI #46361396255](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46361396255), [Security Scan #46361396260](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46361396260). Восемь прежних PR-веток отстают от `main` на 3 коммита; новый PR #165 создан непосредственно от текущего `main` и не имеет этого отставания. Правила требуют актуальности ветки перед merge. PR #136 содержит 39 commits ahead, PR #148 — 143 commits ahead относительно main; оба требуют контролируемой интеграции.
 
 ## 6. Frontend и пользовательские сценарии
 
