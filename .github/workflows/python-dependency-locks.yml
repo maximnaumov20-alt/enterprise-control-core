@@ -38,6 +38,11 @@ jobs:
           pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-runtime.lock backend/requirements-runtime.in
           pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-dev.lock backend/requirements-dev.in
 
+      # Match the verification workflow: pip-tools may include --no-index in
+      # generated command metadata even though package versions and hashes are unchanged.
+      - name: Normalize generated command metadata
+        run: sed -i 's/ --no-index//' backend/requirements-runtime.lock backend/requirements-dev.lock
+
       - name: Create or update dependency-lock pull request
         id: create_or_update_pr
         continue-on-error: true
