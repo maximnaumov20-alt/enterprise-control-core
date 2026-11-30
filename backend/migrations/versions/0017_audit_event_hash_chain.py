@@ -83,12 +83,15 @@ def upgrade() -> None:
         )
         previous_by_org[row.organization_id] = digest
 
-    op.alter_column("audit_events", "previous_hash", nullable=False)
-    op.alter_column("audit_events", "event_hash", nullable=False)
-    op.create_unique_constraint("uq_audit_events_event_hash", "audit_events", ["event_hash"])
+    # Batch mode is required for SQLite, which does not support ALTER COLUMN.
+    with op.batch_alter_table("audit_events") as batch_op:
+        batch_op.alter_column("previous_hash", existing_type=sa.String(length=64), nullable=False)
+        batch_op.alter_column("event_hash", existing_type=sa.String(length=64), nullable=False)
+        batch_op.create_unique_constraint("uq_audit_events_event_hash", ["event_hash"])
 
 
 def downgrade() -> None:
-    op.drop_constraint("uq_audit_events_event_hash", "audit_events", type_="unique")
-    op.drop_column("audit_events", "event_hash")
-    op.drop_column("audit_events", "previous_hash")
+    with op.batch_alter_table("audit_events") as batch_op:
+        batch_op.drop_constraint("uq_audit_events_event_hash", type_="unique")
+        batch_op.drop_column("event_hash")
+        batch_op.drop_column("previous_hash")
