@@ -83,7 +83,15 @@ jobs:
               ["chore/grouped-python-dependency-minima", { sha: "a75e5ffd016f570d3ce32bcc0d3db9888e82c732", pr: 157, reason: "Python dependency lower bounds were merged by PR #170" }],
               ["chore/python-dependency-minima-current-main", { sha: "f01defa149753bc1a9b52ce572317913790b17dd", pr: 169, reason: "Python dependency lower bounds were merged by PR #170" }],
               ["chore/verify-python-lockfiles", { sha: "5dd7da106800fe72062c60100aa74845d9d25aea", pr: 140, reason: "deterministic Python lock verification was merged by PR #173" }],
-              ["docs/repository-audit-addendum-2026-11-25", { sha: "9053ca6a6970ce2eff14dd9265762f05cc659f88", pr: 143, reason: "repository audit documentation was preserved and published by PR #168" }]
+              ["docs/repository-audit-addendum-2026-11-25", { sha: "9053ca6a6970ce2eff14dd9265762f05cc659f88", pr: 143, reason: "repository audit documentation was preserved and published by PR #168" }],
+              ["chore/consolidated-frontend-stack", { sha: "9f23d220a8d5fa44d7e2f83a6311131b629c18e8", pr: 160, reason: "frontend stack was ported to current main and merged by PR #174" }],
+              ["chore/frontend-stack-main-refresh", { sha: "cc75edd4ee7e05762a3b95a8ce1dee071c5ffdc3", pr: 171, reason: "frontend stack was refreshed and merged by PR #174" }],
+              ["chore/coherent-react-19-upgrade", { sha: "c1414458e2252a4c3ef5522c8c89c33eaf1b85a1", pr: 158, reason: "React 19 upgrade was merged by PR #174" }],
+              ["chore/coherent-vite-8-plugin-react-6", { sha: "29f80de749d7de92de6eb899053840a5412d6a76", pr: 159, reason: "Vite 8 and React plugin upgrade were merged by PR #174" }],
+              ["chore/grouped-frontend-container-updates", { sha: "e18f82ef7054f8ef9aaadf8b0404558f9f374c52", pr: 156, reason: "Node and Nginx image updates were merged by PR #174" }],
+              ["reconcile/recovery-evidence-s3-main", { sha: "864351aa1742b141b63dc673132049abd7ac5ba6", pr: 154, reason: "verified S3 evidence retrieval was merged by PR #183" }],
+              ["feat/recovery-evidence-s3-main-refresh", { sha: "b48be4325885a4b0b1aeb215c4a04d43cb1560e0", pr: 172, reason: "verified S3 evidence retrieval was merged by PR #183" }],
+              ["feat/retrieve-recovery-evidence-s3", { sha: "8d32c2512430d76de15a9e7e7e2ae4adf673368f", pr: 101, reason: "verified S3 evidence retrieval was ported and merged by PR #183" }]
             ]);
             const orphanBehindOnly = {
               name: "ci/verify-python-lockfile-drift",
@@ -95,19 +103,11 @@ jobs:
             // replacement PR is confirmed open on the expected branch.
             const supersededByOpenPR = new Map([
               ["chore/add-cryptography-runtime-dependency", { sha: "6b770b98c0ad5833209c469d4862a289f5b48020", pr: 135, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "cryptography runtime dependency is included in consolidated MFA PR #148" }],
-              ["chore/consolidated-frontend-stack", { sha: "9f23d220a8d5fa44d7e2f83a6311131b629c18e8", pr: 160, replacementPr: 174, replacementBranch: "chore/frontend-stack-latest-main", reason: "consolidated frontend stack was ported to current main in PR #174" }],
-              ["chore/frontend-stack-main-refresh", { sha: "cc75edd4ee7e05762a3b95a8ce1dee071c5ffdc3", pr: 171, replacementPr: 174, replacementBranch: "chore/frontend-stack-latest-main", reason: "frontend stack was refreshed on latest main in PR #174" }],
-              ["reconcile/recovery-evidence-s3-main", { sha: "864351aa1742b141b63dc673132049abd7ac5ba6", pr: 154, replacementPr: 183, replacementBranch: "feat/recovery-evidence-latest-main", reason: "verified S3 evidence retrieval was refreshed on latest main in PR #183" }],
-              ["feat/recovery-evidence-s3-main-refresh", { sha: "b48be4325885a4b0b1aeb215c4a04d43cb1560e0", pr: 172, replacementPr: 183, replacementBranch: "feat/recovery-evidence-latest-main", reason: "verified S3 evidence retrieval was refreshed on latest main in PR #183" }],
-              ["chore/coherent-react-19-upgrade", { sha: "c1414458e2252a4c3ef5522c8c89c33eaf1b85a1", pr: 158, replacementPr: 174, replacementBranch: "chore/frontend-stack-latest-main", reason: "React 19 upgrade is included in latest-main frontend PR #174" }],
-              ["chore/coherent-vite-8-plugin-react-6", { sha: "29f80de749d7de92de6eb899053840a5412d6a76", pr: 159, replacementPr: 174, replacementBranch: "chore/frontend-stack-latest-main", reason: "Vite 8 and React plugin upgrade are included in latest-main frontend PR #174" }],
-              ["chore/grouped-frontend-container-updates", { sha: "e18f82ef7054f8ef9aaadf8b0404558f9f374c52", pr: 156, replacementPr: 174, replacementBranch: "chore/frontend-stack-latest-main", reason: "Node and Nginx image updates are included in latest-main frontend PR #174" }],
               ["docs/refresh-mfa-roadmap-status", { sha: "32719a3a9f3622ca82cb6e71ff1ab4b621546d1d", pr: 147, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA roadmap and README updates are included in consolidated MFA PR #148" }],
               ["feat/mfa-encrypted-secret-storage", { sha: "55678e36da5adf19d28153a69feec1c0d6691d30", pr: 141, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "encrypted MFA secret storage is included in consolidated MFA PR #148" }],
               ["feat/mfa-enrollment-login-recovery", { sha: "3f5752ad03dfe92e33d96b3766560f01ded99e04", pr: 144, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA enrollment, login and recovery are included in consolidated MFA PR #148" }],
               ["feat/mfa-frontend-flow", { sha: "e46a095d6f76a947b365b2d564e6b99faa7d06ed", pr: 145, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA frontend flow is included in consolidated MFA PR #148" }],
               ["feat/mfa-totp-primitives", { sha: "1a922899fa50674c6f9ba32520d74fb292ea7c8c", pr: 134, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "TOTP primitives are included in consolidated MFA PR #148" }],
-              ["feat/retrieve-recovery-evidence-s3", { sha: "8d32c2512430d76de15a9e7e7e2ae4adf673368f", pr: 101, replacementPr: 183, replacementBranch: "feat/recovery-evidence-latest-main", reason: "verified S3 recovery-evidence retrieval is preserved in latest-main PR #183" }],
               ["fix/auth-rate-limiter-expired-bucket-cleanup", { sha: "00d00947d5eaf7d41bd71e1d49c124150e8bc4ba", pr: 152, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "rate-limit cleanup is in main via PR #166; the stacked MFA changes remain preserved in open PR #148" }],
               ["security/high-critical-container-scan", { sha: "96b2c95236105250361c609e698bd3168ca1547c", pr: 149, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "HIGH and CRITICAL container scan threshold is included in PR #148" }],
               ["test/mfa-challenge-lockout-regression", { sha: "44df420efe3aafa0a24d7cdffc6a2e26cea176de", pr: 150, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA challenge lockout tests are included in PR #148" }],
