@@ -26,6 +26,7 @@
 - [ ] HTTPS, secrets management, restrictive network policy, monitoring, alerting and incident procedures
 - [ ] Incremental extraction of modules from `backend/app/main.py`
 - [ ] Installation and upgrade documentation
+- [ ] Pin Docker base/service images and Trivy/Syft tool images to immutable digests; define HIGH/CRITICAL vulnerability handling
 - [ ] Independent security review and penetration testing
 
 ## Licensing and release governance
@@ -52,4 +53,4 @@ Commercial functionality must not be represented as implemented until it exists,
 - PR #215 added user role and activation audit events.
 - PR #216 persisted active-session revocation on password change and user deactivation.
 
-PRs #222 and #223 are open and are not part of `main`. See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-01 full audit](audits/2026-12-01-full-audit.md) for the verified baseline and remaining limitations.
+PRs #222 and #223 are open and are not part of `main`. PR #223 now pins third-party GitHub Actions to full commit SHAs on its branch; container-image digest pinning and the vulnerability threshold policy remain open. See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-01 full audit](audits/2026-12-01-full-audit.md) for the verified baseline and remaining limitations.
