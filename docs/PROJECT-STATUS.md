@@ -46,7 +46,7 @@ MFA implementation, encrypted TOTP storage, recovery codes, replay protection, b
 | [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | Consolidated MFA/auth hardening/audit stack | ECC CI, Security Scan, browser E2E and PostgreSQL concurrency: success |
 | [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Session ownership and revocation tests | ECC CI and Security Scan: success |
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP and browser security headers | ECC CI and Security Scan: success |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, audit and project-status documentation | ECC CI and Security Scan: success on observed head; new audit report added in this PR |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, audit and project-status documentation | Previous head passed; latest head checks are running after this audit update |
 
 Checks refer to the observed head SHAs, not a claim that PRs are merged or production-approved. Most open PR heads are two commits behind current main and need updating before merge if strict up-to-date rules are enforced. PR #148 has a particularly large history/diff and requires a careful final review.
 
