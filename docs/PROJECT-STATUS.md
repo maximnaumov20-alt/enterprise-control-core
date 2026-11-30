@@ -1,9 +1,9 @@
 # ECC project status
 
-**Updated:** 2026-11-30  
+**Updated:** 2026-12-01  
 **Repository:** maximnaumov20-alt/enterprise-control-core  
-**Current main:** `44684edab12706c8270055b9e1a2b320f19b9ddb` (PR #212)  
-**Latest status note:** [Audit hash-chain and encrypted restore validation](audits/2026-11-30-audit-integrity-and-backup-restore.md)
+**Current main:** `cdaeeb6b86b929e4cfdb0a259840a3a4e430dbab` (PR #216)  
+**Latest status note:** [Full technical audit, 2026-12-01](audits/2026-12-01-full-audit.md)
 
 ## Verified repository baseline
 
@@ -25,6 +25,15 @@
 - **PR #211:** encrypted PostgreSQL backup/restore drill in CI, using isolated temporary source/target databases.
 - **PR #212:** tenant-scoped SHA-256 audit hash chains, historical-event backfill, serialized PostgreSQL writers and an administrator-only integrity verification endpoint.
 
+## Changes after PR #212
+
+- **PR #213:** documentation follow-up for audit integrity and backup/restore.
+- **PR #214:** audit events for password authentication.
+- **PR #215:** audit events for user role changes, deactivation and reactivation.
+- **PR #216:** persisted revocation of active authentication sessions on password change and user deactivation.
+- **PR #222:** open test-only PR for MFA audit-write rollback; not included in main.
+- **PR #223:** open documentation PR containing the 2026-12-01 full audit and documentation corrections; not included in main until merged.
+
 ## Audit integrity status
 
 Audit events are chained independently per organization. Each event hash covers the normalized timestamp, actor, action, entity reference, details and previous event hash. Existing rows are backfilled by migration `0017_audit_event_hash_chain`. The integrity endpoint reports the first invalid event in the authenticated administrator's tenant.
@@ -44,7 +53,7 @@ This is tamper-evident, not tamper-proof. A database owner or attacker with suff
 
 ## CI evidence
 
-PR #212 head `85b2fe0428a00941224aab0a1314f3301dcdc0cc` passed all seven required checks before merge. [ECC CI run #837](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46413771817) and [ECC Security Scan #647](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46413771830) completed successfully. The optional `archive-recovery-evidence` job was skipped and is not required. PR #212 was squash-merged as `44684edab12706c8270055b9e1a2b320f19b9ddb`.
+PR #216 head `38522c6df8710fbd3a05a8f5ea9087d3ec1322e6` passed required CI and security checks before merge. PR #212's historical evidence remains in its merge record. [ECC CI run #837](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46413771817) and [ECC Security Scan #647](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46413771830) completed successfully. The optional `archive-recovery-evidence` job was skipped and is not required. PR #212 was squash-merged as `44684edab12706c8270055b9e1a2b320f19b9ddb`.
 
 ## Readiness
 
