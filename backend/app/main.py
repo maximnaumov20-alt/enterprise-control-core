@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import hmac
 import io
 import os
 import threading
@@ -1065,7 +1066,11 @@ def login(
         )
 
     normalized_username = form.username.strip().lower()
-    account_key = hashlib.sha256(normalized_username.encode("utf-8")).hexdigest()
+    if not SECRET_KEY:
+        raise HTTPException(status_code=503, detail="Authentication is not configured")
+    account_key = hmac.new(
+        SECRET_KEY.encode("utf-8"), normalized_username.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
     try:
         account_retry_after = login_account_rate_limiter.check(
             f"ecc:auth:account:{account_key}"
