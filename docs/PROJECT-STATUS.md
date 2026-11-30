@@ -33,10 +33,9 @@ The main implementation now includes the enrollment and login lifecycle, encrypt
 
 This is implementation status, not production certification. The following validation remains necessary:
 
-1. Run full MFA integration tests against PostgreSQL, not only SQLite/unit tests.
-2. Exercise concurrent TOTP replay and recovery-code consumption, and concurrent recovery-code replacement using PostgreSQL locking semantics.
-3. Verify enabled/disabled users, challenge expiry/attempt limits, account throttling, recovery path, tenant isolation and the invariant that no session is issued before second-factor success.
-4. Verify production key provisioning, rotation, backup and recovery procedures.
+1. Expand full MFA end-to-end API integration tests against PostgreSQL for enabled/disabled users, challenge expiry/attempt limits, account throttling, recovery path, tenant isolation and the invariant that no session is issued before second-factor success.
+2. PostgreSQL concurrency smoke coverage now passes in CI for atomic TOTP replay-counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement using row locking.
+3. Verify production key provisioning, rotation, backup and recovery procedures.
 
 ## Remaining project risks
 
