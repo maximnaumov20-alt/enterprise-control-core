@@ -60,8 +60,7 @@ def database():
     engine.dispose()
 
 
-def test_failed_challenge_attempts_are_counted_and_locked_atomically(database):
-    session, org, user, challenge, _recovery, now = database
+def _lock_challenge(session, org, user, challenge, now):
     for attempt in range(MAX_CHALLENGE_ATTEMPTS):
         assert record_challenge_failure(
             session,
@@ -73,7 +72,13 @@ def test_failed_challenge_attempts_are_counted_and_locked_atomically(database):
     session.commit()
     session.refresh(challenge)
     assert challenge.attempts == MAX_CHALLENGE_ATTEMPTS
-    assert challenge.locked_until.replace(tzinfo=timezone.utc) == now + timedelta(seconds=MAX_CHALLENGE_ATTEMPTS - 1 + CHALLENGE_LOCK_SECONDS)
+    return challenge.locked_until.replace(tzinfo=timezone.utc)
+
+
+def test_failed_challenge_attempts_are_counted_and_locked_atomically(database):
+    session, org, user, challenge, _recovery, now = database
+    locked_until = _lock_challenge(session, org, user, challenge, now)
+    assert locked_until == now + timedelta(seconds=MAX_CHALLENGE_ATTEMPTS - 1 + CHALLENGE_LOCK_SECONDS)
     assert not record_challenge_failure(
         session,
         organization_id=org.id,
@@ -83,7 +88,46 @@ def test_failed_challenge_attempts_are_counted_and_locked_atomically(database):
     )
 
 
-def test_challenge_consumption_is_single_use_and_rejects_locked_or_expired(database):
+def test_expired_lock_resets_attempt_counter_for_a_new_window(database):
+    session, org, user, challenge, _recovery, now = database
+    locked_until = _lock_challenge(session, org, user, challenge, now)
+    after_lock = locked_until + timedelta(seconds=1)
+
+    assert record_challenge_failure(
+        session,
+        organization_id=org.id,
+        user_id=user.id,
+        challenge_id=challenge.id,
+        now=after_lock,
+    )
+    session.commit()
+    session.refresh(challenge)
+    assert challenge.attempts == 1
+    assert challenge.locked_until is None
+
+
+def test_challenge_can_be_consumed_after_temporary_lock_expires(database):
+    session, org, user, challenge, _recovery, now = database
+    locked_until = _lock_challenge(session, org, user, challenge, now)
+
+    assert consume_login_challenge(
+        session,
+        organization_id=org.id,
+        user_id=user.id,
+        challenge_id=challenge.id,
+        now=locked_until + timedelta(seconds=1),
+    )
+    session.commit()
+    assert not consume_login_challenge(
+        session,
+        organization_id=org.id,
+        user_id=user.id,
+        challenge_id=challenge.id,
+        now=locked_until + timedelta(seconds=2),
+    )
+
+
+def test_challenge_consumption_is_single_use(database):
     session, org, user, challenge, _recovery, now = database
     assert consume_login_challenge(
         session, organization_id=org.id, user_id=user.id, challenge_id=challenge.id, now=now
