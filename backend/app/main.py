@@ -1416,12 +1416,34 @@ def update_user(
     }
     if not changes:
         return target
+
+    previous_role = target.role
+    previous_is_active = target.is_active
     if "is_active" in changes:
         target.token_version += 1
     for field, value in changes.items():
         setattr(target, field, value)
     try:
         record_audit(session, admin, "user.updated", "user", target.id, {"fields": sorted(changes)})
+        if "role" in changes:
+            record_audit(
+                session,
+                admin,
+                "user.role_changed",
+                "user",
+                target.id,
+                {"previous_role": previous_role.value, "new_role": target.role.value},
+            )
+        if "is_active" in changes:
+            action = "user.deactivated" if not target.is_active else "user.reactivated"
+            record_audit(
+                session,
+                admin,
+                action,
+                "user",
+                target.id,
+                {"previous_is_active": previous_is_active, "new_is_active": target.is_active},
+            )
         session.commit()
     except StaleDataError:
         session.rollback()
