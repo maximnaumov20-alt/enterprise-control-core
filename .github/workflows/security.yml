@@ -66,30 +66,6 @@ jobs:
       - name: Build frontend image
         run: docker build --tag ecc-frontend:security ./frontend
 
-      - name: Scan API image for unfixed critical vulnerabilities
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$HOME/.cache/trivy:/root/.cache/" \
-            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
-            --scanners vuln \
-            --ignore-unfixed \
-            --severity CRITICAL \
-            --exit-code 1 \
-            ecc-api:security
-
-      - name: Scan frontend image for unfixed critical vulnerabilities
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$HOME/.cache/trivy:/root/.cache/" \
-            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
-            --scanners vuln \
-            --ignore-unfixed \
-            --severity CRITICAL \
-            --exit-code 1 \
-            ecc-frontend:security
-
       - name: Generate full container vulnerability reports
         run: |
           mkdir -p sbom
@@ -127,7 +103,32 @@ jobs:
           test -s sbom/ecc-api.cdx.json
           test -s sbom/ecc-frontend.cdx.json
 
+      - name: Scan API image for unfixed critical vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
+            --scanners vuln \
+            --ignore-unfixed \
+            --severity CRITICAL \
+            --exit-code 1 \
+            ecc-api:security
+
+      - name: Scan frontend image for unfixed critical vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
+            --scanners vuln \
+            --ignore-unfixed \
+            --severity CRITICAL \
+            --exit-code 1 \
+            ecc-frontend:security
+
       - name: Upload container SBOM and vulnerability report artifacts
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ecc-container-security-evidence
