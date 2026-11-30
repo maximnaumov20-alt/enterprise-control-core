@@ -18,7 +18,7 @@ ECC уже является содержательной разработчес�
 - Docker Compose, Nginx gateway, Redis rate limiting;
 - CI, dependency/container scans, SBOM, backup/restore scripts и runtime monitoring.
 
-**Но ECC не готов к production или коммерческому внедрению с реальными чувствительными данными.** Главные блокеры: нет независимой проверки безопасности, не завершено лицензирование и происхождение сторонних компонентов, MFA пока не в `main`, не подтверждён реальный disaster-recovery процесс, а пользовательские browser E2E ещё не входят в базовый main CI.
+**Но ECC не готов к production или коммерческому внедрению с реальными чувствительными данными.** Главные блокеры: нет независимой проверки безопасности, не завершено лицензирование и происхождение сторонних компонентов, MFA и browser E2E пока не интегрированы в `main`, не подтверждён реальный disaster-recovery процесс.
 
 **Оценка готовности к коммерческому MVP: 45–50% (ориентир около 48%).** Это экспертная качественная оценка, а не измеренная метрика или гарантия.
 
@@ -40,7 +40,7 @@ ECC уже является содержательной разработчес�
 
 Текущий main commit `cdae4d95e7d45ec3a79a054882b603444c51a9bc` имеет успешные результаты:
 - [ECC CI #46359498006](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498006) — Success;
-- [ECC Security Scan #46359498110](https://github.com/maximimnaumov20-alt/enterprise-control-core/actions/runs/46359498110) — Success;
+- [ECC Security Scan #46359498110](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498110) — Success;
 - [Safe merged branch cleanup #46359498027](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46359498027) — Success.
 
 CI workflow включает Python compile/tests, backup/restore regression tests, API tests, миграции, frontend build, Docker build, Compose/PostgreSQL smoke checks и shell validation. Security workflow выполняет `pip-audit`, `npm audit`, Trivy и генерирует CycloneDX SBOM для контейнерных образов.
@@ -61,11 +61,11 @@ CI workflow включает Python compile/tests, backup/restore regression tes
 
 ### MFA
 
-MFA в main отсутствует. PR #148 содержит реализацию TOTP, AES-GCM шифрование секретов, replay prevention, recovery codes, rate limiting, отзыв сессий, frontend flow, E2E и PostgreSQL concurrency tests. На текущем head PR #148 все четыре набора проверок завершились успешно: ECC CI, Security Scan, browser E2E и PostgreSQL concurrency. PR остаётся открытым и не слит.
+MFA в main отсутствует. PR #148 содержит реализацию TOTP, AES-GCM шифрование секретов, replay prevention, recovery codes, rate limiting, отзыв сессий, frontend flow, E2E и PostgreSQL concurrency tests. На последнем head PR #148 `372ba49111568d75442d60e3604104f89a75ea80` четыре workflow (ECC CI, Security Scan, browser E2E и PostgreSQL concurrency) были повторно запущены; на момент последней проверки они ещё выполнялись. Предыдущий проверенный head проходил эти наборы успешно. PR остаётся открытым и не слит.
 
-PR #148 большой: 45 файлов, около 3,980 добавлений; сравнение с main показывает 141 commit ahead и 2 behind. Перед merge требуется внимательное ревью всего итогового diff и проверка интеграционной истории, а не только доверие зелёным workflow.
+PR #148 большой: 45 файлов, около 3,980 добавлений; сравнение с текущим main показывает 143 commits ahead и 3 behind. Перед merge требуется внимательное ревью всего итогового diff и проверка интеграционной истории, а не только доверие зелёным workflow.
 
-**Замечание по PR #148:** в README локальная инструкция запуска Uvicorn не экспортирует `ECC_MFA_ENCRYPTION_KEY`, хотя новый FastAPI lifespan безусловно требует этот ключ при старте. При следовании ручной инструкции приложение не запустится. Аудиторский комментарий оставлен в PR #148 (review #6107206136). Также нужно явно описать ключ при обновлении существующей установки и процедуру хранения/восстановления ключей.
+**Замечание по PR #148, устранено в его ветке:** README теперь содержит генерацию отдельного 32-байтового ключа в base64url для macOS/Linux и PowerShell, а также предупреждение о резервировании ключа. Отдельная инструкция [MFA key management](../security/mfa-encryption-key-management.md) описывает ротацию и восстановление. Реальная проверка key recovery в целевой инфраструктуре всё ещё не выполнена.
 
 ## 5. Открытые PR и интеграция
 
@@ -73,18 +73,17 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 
 | PR | Назначение | Статус |
 |---|---|---|
-| [#164](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/164) | Безопасная очистка исходных веток заменённых PR | CI/Security success; открыт |
 | [#160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160) | Согласованные обновления React/Vite/Node/Nginx | CI/Security success; открыт |
 | [#157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157) | Python dependency minima | CI/Security success; открыт |
 | [#155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155) | GitHub Actions и lockfile verification | CI/Security/lock verification success; открыт |
 | [#154](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/154) | Получение recovery evidence из S3 | CI/Security success; открыт |
 | [#153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153) | Очистка просроченных in-memory rate-limit buckets | CI/Security success; открыт |
-| [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | MFA, auth hardening и audit stack | CI/Security/E2E/PostgreSQL concurrency success; открыт |
+| [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | MFA, auth hardening и audit stack | Latest head checks running; previous head checks passed |
 | [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Session ownership/revocation tests | CI/Security success; открыт |
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP и browser response headers | CI/Security success; открыт |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Предыдущий head: success; текущий head после добавления аудита: проверки выполняются |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Latest head ECC CI/Security: success; 3 commits behind main |
 
-Последний head PR #136 `3b30809acd12977838d63ad25f7a57a9dc807587` прошёл ECC CI и Security Scan. Все 9 открытых PR сейчас отстают от main на 3 коммита; правила репозитория требуют актуальности ветки, поэтому их нельзя объединять до безопасного обновления и повторного прохождения обязательных проверок. PR #148 особенно требует контроля объёма изменений и совместимости: его stacked history содержит 143 коммита относительно main.
+Последний head PR #136 `3b30809acd12977838d63ad25f7a57a9dc807587` прошёл ECC CI и Security Scan. Все 9 открытых PR сейчас отстают от main на 3 коммита; правила репозитория требуют актуальности ветки, поэтому их нельзя объединять до безопасного обновления и повторного прохождения обязательных проверок. PR #136 содержит 30 commits ahead, PR #148 — 143 commits ahead относительно main; оба требуют контролируемой интеграции.
 
 ## 6. Frontend и пользовательские сценарии
 
