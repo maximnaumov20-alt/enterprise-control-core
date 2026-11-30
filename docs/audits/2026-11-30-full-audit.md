@@ -83,7 +83,7 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP и browser response headers | CI/Security success; открыт |
 | [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Previous head ECC CI/Security: success; latest audit-document update checks running; 3 commits behind main |
 
-Последний head PR #136 `3b30809acd12977838d63ad25f7a57a9dc807587` прошёл ECC CI и Security Scan. Все 9 открытых PR сейчас отстают от main на 3 коммита; правила репозитория требуют актуальности ветки, поэтому их нельзя объединять до безопасного обновления и повторного прохождения обязательных проверок. PR #136 содержит 30 commits ahead, PR #148 — 143 commits ahead относительно main; оба требуют контролируемой интеграции.
+Текущий head PR #136 `907fcbe86749bd7ce8b895f97afe4b7fb0d4dd51` прошёл ECC CI и Security Scan, включая PostgreSQL Compose smoke test: [ECC CI #46360747977](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360747977), [Security Scan #46360747920](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46360747920). Все 9 открытых PR отстают от текущего main на 3 коммита; правила репозитория требуют актуальности ветки, поэтому их нельзя объединять до безопасного обновления и повторного прохождения обязательных проверок. PR #136 содержит 38 commits ahead, PR #148 — 143 commits ahead относительно main; оба требуют контролируемой интеграции.
 
 ## 6. Frontend и пользовательские сценарии
 
