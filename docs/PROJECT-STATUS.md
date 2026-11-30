@@ -55,15 +55,46 @@ All listed PRs are open and unmerged. CI results below are tied to the exact SHA
 
 ## Branch hygiene
 
-The GitHub branches API returned **143 branch refs** across two pages: `main`, 10 open-PR heads and **132 refs not attached to an open PR**.
+The GitHub branches API returned **143 branch refs**: `main`, 10 open-PR heads and **132 refs not attached to an open PR**.
 
-A first-pass ancestry comparison has been completed for **68 of those 132 non-PR refs** against `main` (and selected high-volume branches against PR #148):
-- `ci/verify-python-lockfile-drift` is strictly behind `main` by 27 commits with **zero unique commits**. It is a deletion candidate, subject to confirming no external automation references it.
-- Several older MFA refs, including `feat/mfa-enrollment-login-recovery`, `feat/mfa-frontend-flow` and `docs/refresh-mfa-roadmap-status`, are fully contained in the current PR #148 history (zero commits ahead of #148). They are traceability-only candidates once their references are confirmed.
-- Many other refs are diverged from `main` and contain unique commits touching backend transactions, audit snapshots, optimistic locking, backups, proxy configuration, tests or documentation. They are **not safe to delete** until their changes are mapped to current `main` or a retained PR.
-- Some similarly named refs are not duplicates: different versions contain distinct commits or different changed files. Names alone are not sufficient evidence for deletion.
+**Ancestry comparison completed for all 132 non-PR refs** against `main`. Selected historical MFA refs were additionally compared with PR #148 to distinguish superseded work from unique changes.
 
-**Cleanup status:** 68/132 non-PR refs ancestry-checked; 64 remain unchecked. No branch was deleted. The connected GitHub actions currently available here do not expose a branch-delete operation, so no deletion has been attempted. Continue without creating new branches and retain all refs with unported unique work.
+### Confirmed cleanup candidates
+
+These branches have no unique change that needs to be ported before eventual removal:
+
+| Branch | Evidence | Classification |
+|---|---|---|
+| `ci/verify-python-lockfile-drift` | 0 commits ahead, 27 behind `main` | Fully superseded |
+| `dependabot/github_actions/actions/checkout-7` | Its `actions/checkout@v7` updates are already present in PR #155; its older workflow snapshots omit newer main checks | Superseded by #155 |
+| `fix/no-op-employee-update-audit-main` | No-op employee audit regression is covered by current `main`; branch code predates current version checks and transaction handling | Superseded |
+| `fix/no-op-maintenance-license-audit` | No-op maintenance and license audit tests are covered by current `main`; branch code is substantially behind current implementation | Superseded |
+| `fix/no-op-user-update-audit-main` | No-op user audit regression is covered by current `main`; branch code predates current version checks and transaction handling | Superseded |
+| `feat/mfa-enrollment-login-recovery` | 0 commits ahead of PR #148 | Superseded by #148 |
+| `feat/mfa-frontend-flow` | 0 commits ahead of PR #148 | Superseded by #148 |
+| `docs/refresh-mfa-roadmap-status` | 0 commits ahead of PR #148 | Superseded by #148 |
+
+These are **candidates**, not deleted refs. Before deletion, verify no external automation, deployment, release, or personal workflow still references them.
+
+### Retain for now
+
+The remaining historical refs were compared and contain unique or diverged work that cannot be safely discarded based on ancestry alone. They include changes related to:
+- backend transaction boundaries, optimistic locking and audit snapshots;
+- tenant isolation, RBAC and authentication regressions;
+- backup/restore, S3 transfer and recovery-drill coverage;
+- trusted-proxy validation and deployment hardening;
+- runtime monitoring and container readiness;
+- dependency lock generation and frontend/API readiness.
+
+Several branches have old snapshots that differ from current `main`; their unique commits must be checked against the active PR queue before porting or deleting. No branch was removed as part of this pass.
+
+### Current limitations and next cleanup action
+
+- **132/132** non-PR branch refs have been ancestry-compared.
+- **8** branches are confirmed superseded candidates listed above.
+- The other **124** refs remain retained pending unique-change mapping or because they contain potentially useful work.
+- The connected GitHub integration exposes branch creation and ref updates but no branch-delete operation. Deletion was therefore not attempted.
+- No new branches were created, no PRs were merged, and `main` was not changed.
 
 ## Remaining release blockers
 
