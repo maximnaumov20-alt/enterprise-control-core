@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   compile:
@@ -67,4 +68,4 @@ jobs:
       - name: Explain manual PR handoff when repository settings block Actions PR creation
         if: steps.create_or_update_pr.outcome == 'failure'
         run: |
-          echo "::warning::Lockfiles were generated and pushed to automation/update-python-dependency-locks, but repository settings prevent GITHUB_TOKEN from creating pull requests. The branch is ready for a maintainer-created PR."
+          echo "::warning::Lockfiles were generated and pushed to automation/update-python-dependency-locks, but this workflow intentionally has read-only pull-request permission and repository policy blocks GITHUB_TOKEN PR creation. The branch is ready for a maintainer-created PR."
