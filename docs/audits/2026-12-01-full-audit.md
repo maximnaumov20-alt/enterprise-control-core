@@ -160,14 +160,14 @@ Reviewed the current main branch and relevant files, including:
 ### F-08 — Container and workflow supply-chain controls can be stronger
 
 **Severity:** Medium hardening  
-**Status:** Partially remediated on this PR branch; container-image digest pinning and vulnerability-threshold changes remain open  
-**Evidence:** This PR pins every external GitHub Action used by the CI/security workflows to a full commit SHA. The pinned references correspond to the upstream tags inspected during this change: checkout v7, setup-python v7, setup-node v7, upload-artifact v7, download-artifact v8 and configure-aws-credentials v6. Dockerfiles and Compose still use mutable image tags. The Trivy workflow fails on unfixed CRITICAL vulnerabilities and uses `--ignore-unfixed`; it does not currently gate on HIGH findings.
+**Status:** Image and action references pinned on this PR branch; vulnerability-threshold policy and routine provenance review remain open  
+**Evidence:** This PR pins all external GitHub Actions in the CI/security workflows to full commit SHAs and pins the Python, Node, Nginx, PostgreSQL, Redis, Trivy and Syft images to official multi-platform image-index digests. The exact image tags, digests, source metadata URLs and update procedure are recorded in `docs/CONTAINER-IMAGE-PINS.md`. The Trivy workflow still fails on unfixed CRITICAL vulnerabilities and uses `--ignore-unfixed`; it does not currently gate on HIGH findings.
 
-**Risk:** Full-SHA action references prevent a moving action tag from silently changing the workflow, but mutable container tags can still change build inputs. HIGH-severity findings may not block a PR, and unfixed findings remain excluded from the current Trivy gate.
+**Risk:** Immutable references prevent upstream tag movement from silently changing selected build inputs, but they do not prove that the pinned images are free of vulnerabilities or current. HIGH-severity findings may not block a PR, and unfixed findings remain excluded from the current Trivy gate.
 
-**Action completed in this PR:** Pin all third-party GitHub Actions in `.github/workflows/ci.yml` and `.github/workflows/security.yml` to full commit SHAs, retaining release tags as comments for maintainability. These changes remain outside `main` until merge.
+**Action completed in this PR:** Pin third-party GitHub Actions to full commit SHAs and all external container images used by Dockerfiles, Compose and security scanning to reviewed registry digests. Document the provenance sources and a controlled update procedure. These changes remain outside `main` until merge.
 
-**Remaining action:** Pin Docker base/service images and Trivy/Syft tool images to reviewed immutable digests. Define a vulnerability policy that explicitly handles HIGH/CRITICAL and unfixed findings. Preserve SBOMs and add a licence/provenance review.
+**Remaining action:** Define a vulnerability policy that explicitly handles HIGH/CRITICAL and unfixed findings, review image provenance/signatures where available, and maintain a scheduled digest update process. Preserve SBOMs and add a licence/provenance review.
 
 ### F-09 — Backend application module is overly concentrated
 
