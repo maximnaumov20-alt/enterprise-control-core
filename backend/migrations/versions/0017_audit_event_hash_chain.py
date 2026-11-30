@@ -41,7 +41,7 @@ def _event_hash(previous_hash: str, row) -> str:
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(
-        previous_hash.encode("ascii") + b"\\n" + canonical.encode("utf-8")
+        previous_hash.encode("ascii") + b"\n" + canonical.encode("utf-8")
     ).hexdigest()
 
 
