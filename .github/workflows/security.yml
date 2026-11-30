@@ -71,7 +71,7 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$HOME/.cache/trivy:/root/.cache/" \
-            aquasec/trivy:0.58.2 image \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
             --scanners vuln \
             --ignore-unfixed \
             --severity CRITICAL \
@@ -83,7 +83,7 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$HOME/.cache/trivy:/root/.cache/" \
-            aquasec/trivy:0.58.2 image \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
             --scanners vuln \
             --ignore-unfixed \
             --severity CRITICAL \
@@ -95,11 +95,11 @@ jobs:
           mkdir -p sbom
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            anchore/syft:v1.18.1 docker:ecc-api:security -o cyclonedx-json \
+            anchore/syft:v1.18.1@sha256:b8c170b8e51bfc4779ec3ef4399942c57290f5ce76a9c3af564c9d00d4946a6b docker:ecc-api:security -o cyclonedx-json \
             > sbom/ecc-api.cdx.json
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            anchore/syft:v1.18.1 docker:ecc-frontend:security -o cyclonedx-json \
+            anchore/syft:v1.18.1@sha256:b8c170b8e51bfc4779ec3ef4399942c57290f5ce76a9c3af564c9d00d4946a6b docker:ecc-frontend:security -o cyclonedx-json \
             > sbom/ecc-frontend.cdx.json
           test -s sbom/ecc-api.cdx.json
           test -s sbom/ecc-frontend.cdx.json
