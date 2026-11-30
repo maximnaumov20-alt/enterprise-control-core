@@ -229,3 +229,55 @@ def test_recovery_code_regeneration_replaces_old_codes_and_revokes_sessions(enro
     session.refresh(auth_session)
     assert user.token_version == 3
     assert auth_session.revoked_at is not None
+
+
+def test_disabling_mfa_rolls_back_all_changes_when_audit_write_fails(
+    enrollment_context, monkeypatch: pytest.MonkeyPatch
+):
+    session, user, limiter = enrollment_context
+    now = datetime.now(timezone.utc)
+    started = _start(session, user, limiter, now)
+    _confirm(session, user, limiter, started["secret"], now)
+    auth_session = AuthSession(
+        id=str(uuid4()),
+        organization_id=user.organization_id,
+        user_id=user.id,
+        token_version=user.token_version,
+        created_at=now,
+        last_seen_at=now,
+        expires_at=now + timedelta(minutes=20),
+    )
+    session.add(auth_session)
+    session.commit()
+    original_token_version = user.token_version
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("simulated audit persistence failure")
+
+    monkeypatch.setattr("app.mfa_enrollment.record_audit", fail_audit)
+    next_step = now + timedelta(seconds=30)
+    with pytest.raises(RuntimeError, match="simulated audit persistence failure"):
+        disable_mfa(
+            session,
+            user=user,
+            current_password="correct-password-123",
+            code=totp_code(started["secret"], timestamp=next_step.timestamp()),
+            now=next_step,
+            rate_limiter=limiter,
+        )
+
+    # The request/session boundary must roll back the failed unit of work.
+    session.rollback()
+    session.refresh(user)
+    session.refresh(auth_session)
+    assert user.token_version == original_token_version
+    assert auth_session.revoked_at is None
+    assert session.get(MfaCredential, (user.organization_id, user.id)) is not None
+    recovery_codes = session.scalars(
+        select(MfaRecoveryCode).where(
+            MfaRecoveryCode.organization_id == user.organization_id,
+            MfaRecoveryCode.user_id == user.id,
+        )
+    ).all()
+    assert len(recovery_codes) == 10
+    assert all(item.consumed_at is None for item in recovery_codes)
