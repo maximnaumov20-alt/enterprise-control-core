@@ -19,7 +19,8 @@ def upgrade() -> None:
         "mfa_login_challenges",
         sa.Column("token_version", sa.Integer(), server_default="1", nullable=False),
     )
-    op.alter_column("mfa_login_challenges", "token_version", server_default=None)
+    # Keep the database default for rows inserted by older application instances
+    # during a rolling deployment; new application code supplies the user's version.
 
 
 def downgrade() -> None:
