@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from redis import Redis
+from app.mfa_rate_limiter import AccountMfaRateLimiter
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy import (
     BigInteger, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
@@ -39,6 +40,14 @@ SECRET_KEY = os.getenv("ECC_SECRET_KEY")
 ACCESS_TOKEN_MINUTES = int(os.getenv("ACCESS_TOKEN_MINUTES", "20"))
 AUTH_RATE_LIMIT_MAX = int(os.getenv("AUTH_RATE_LIMIT_MAX", "10"))
 AUTH_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60"))
+MFA_RATE_LIMIT_MAX = int(os.getenv("MFA_RATE_LIMIT_MAX", "5"))
+MFA_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("MFA_RATE_LIMIT_WINDOW_SECONDS", "300"))
+MFA_RATE_LIMIT_REQUIRE_REDIS = os.getenv(
+    "MFA_RATE_LIMIT_REQUIRE_REDIS",
+    "false" if DATABASE_URL.startswith("sqlite") else "true",
+).strip().lower() in {"1", "true", "yes", "on"}
+if MFA_RATE_LIMIT_MAX < 1 or MFA_RATE_LIMIT_WINDOW_SECONDS < 1:
+    raise RuntimeError("MFA rate-limit settings must be positive integers.")
 if AUTH_RATE_LIMIT_MAX < 1 or AUTH_RATE_LIMIT_WINDOW_SECONDS < 1:
     raise RuntimeError("Authentication rate-limit settings must be positive integers.")
 if SECRET_KEY and "REPLACE_WITH" in SECRET_KEY:
@@ -96,6 +105,12 @@ redis_url = os.getenv("REDIS_URL")
 redis_client = Redis.from_url(redis_url, decode_responses=True) if redis_url else None
 login_rate_limiter = LoginRateLimiter(
     AUTH_RATE_LIMIT_MAX, AUTH_RATE_LIMIT_WINDOW_SECONDS, redis_client
+)
+mfa_account_rate_limiter = AccountMfaRateLimiter(
+    max_attempts=MFA_RATE_LIMIT_MAX,
+    window_seconds=MFA_RATE_LIMIT_WINDOW_SECONDS,
+    redis_client=redis_client,
+    require_shared_store=MFA_RATE_LIMIT_REQUIRE_REDIS,
 )
 
 password_hash = PasswordHash.recommended()
@@ -925,6 +940,12 @@ def readiness():
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={"status": "not_ready", "checks": checks},
             )
+    elif MFA_RATE_LIMIT_REQUIRE_REDIS:
+        checks["redis"] = "required_but_not_configured"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "not_ready", "checks": checks},
+        )
 
     return {"status": "ready", "checks": checks}
 
