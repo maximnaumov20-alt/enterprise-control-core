@@ -17,7 +17,7 @@ SCRIPT = ROOT / "download-recovery-reports-s3.py"
 
 def make_fake_aws(directory: pathlib.Path) -> pathlib.Path:
     executable = directory / "aws"
-    executable.write_text(textwrap.dedent("""\
+    executable.write_text(textwrap.dedent("""\\
         #!/usr/bin/env python3
         import hashlib, json, os, pathlib, sys
         args = sys.argv[1:]
@@ -85,7 +85,17 @@ def test_rejects_bad_source_and_unsafe_or_duplicate_names():
         root = pathlib.Path(directory)
         output = root / "out"
         seed(root, "report.json")
-        assert invoke(root, output, ["report.json"], source="https://example.com/x").returncode != 0
+        invalid_sources = (
+            "https://example.com/x",
+            "s3://user:password@test-bucket/ecc/recovery/123/1",
+            "s3://test-bucket:9000/ecc/recovery/123/1",
+            "s3://test-bucket/ecc/recovery/../private",
+            "s3://test-bucket/ecc/recovery/123/1?versionId=secret",
+            "s3://test-bucket/ecc/recovery/123/1#fragment",
+        )
+        for source in invalid_sources:
+            result = invoke(root, output, ["report.json"], source=source)
+            assert result.returncode != 0, source
         assert invoke(root, output, ["../report.json"]).returncode != 0
         assert invoke(root, output, ["report.json", "report.json"]).returncode != 0
 
@@ -113,11 +123,42 @@ def test_refuses_to_overwrite():
         assert target.read_text(encoding="utf-8") == "keep"
 
 
+def test_rejects_symlink_output_directory():
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        seed(root, "report.json")
+        real_output = root / "real-output"
+        real_output.mkdir()
+        output_link = root / "output-link"
+        output_link.symlink_to(real_output, target_is_directory=True)
+        result = invoke(root, output_link, ["report.json"])
+        assert result.returncode != 0
+        assert list(real_output.iterdir()) == []
+
+
+def test_refuses_symlink_destination():
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        seed(root, "report.json")
+        output = root / "out"
+        output.mkdir()
+        protected = root / "protected.txt"
+        protected.write_text("do not modify", encoding="utf-8")
+        (output / "report.json").symlink_to(protected)
+        result = invoke(root, output, ["report.json"])
+        assert result.returncode != 0
+        assert protected.read_text(encoding="utf-8") == "do not modify"
+
+
 if __name__ == "__main__":
-    cases = [test_downloads_multiple_files_and_verifies_bytes,
-             test_rejects_bad_source_and_unsafe_or_duplicate_names,
-             test_rejects_checksum_size_and_corrupt_download,
-             test_refuses_to_overwrite]
+    cases = [
+        test_downloads_multiple_files_and_verifies_bytes,
+        test_rejects_bad_source_and_unsafe_or_duplicate_names,
+        test_rejects_checksum_size_and_corrupt_download,
+        test_refuses_to_overwrite,
+        test_rejects_symlink_output_directory,
+        test_refuses_symlink_destination,
+    ]
     for case in cases:
         case()
     print(f"{len(cases)} recovery evidence download tests passed")
