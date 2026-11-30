@@ -39,7 +39,7 @@
 - [x] Automated PostgreSQL integration coverage in Docker Compose CI (API smoke tests, tenant-backed records, and encrypted backup/restore recovery)
 - [ ] Installation and upgrade documentation
 - [x] Add isolated TOTP primitives, encrypted per-user secret storage, tenant-scoped MFA credential schema and atomic replay-counter persistence (PRs #192–#195; automated unit/schema tests are in `main`)
-- [ ] Complete MFA enrollment and login integration, one-time recovery codes, rate limiting, key provisioning/rotation, independent review and controlled deployment validation
+- [ ] Complete MFA enrollment and login integration, recovery-code issuance/persistence/one-time consumption, account-level rate limiting, key provisioning/rotation, independent review and controlled deployment validation (PR #198 added generation/hash/verification primitives only)
 - [ ] Independent security review
 
 ## Licensing and release governance
@@ -68,3 +68,10 @@ The following changes are already in `main` and must not be tracked as pending P
 - Repository branch cleanup with exact-SHA and PR-provenance checks; the latest inventory contains `main` plus one preserved archive branch for the closed legacy PR #148.
 
 See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audits/2026-11-30-post-integration-refresh.md) for the verified baseline. Older full audits are historical snapshots; their commit hashes and PR inventories are not current.
+
+
+## Current-main integration notes (2026-11-30, PR #198)
+
+- PR #198 merged recovery-code generation, normalization, Argon2 hashing and verification primitives into main. It does not issue codes, persist hashes, consume records or alter login/session behavior.
+- CI run #792 and Security Scan #602 passed all seven required checks; the optional archive-recovery-evidence job was skipped.
+- Remaining MFA work is lifecycle integration and enforcement, not another isolated crypto helper.
