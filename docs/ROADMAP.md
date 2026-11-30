@@ -42,7 +42,7 @@
 ## Pending reviewed changes (not yet part of `main`)
 
 The following work exists in open pull requests and must not be described as released functionality until merged:
-- [ ] MFA/security lifecycle: [PR #148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148)
+- [ ] MFA/security lifecycle (ChatGPT is the sole project reviewer; no separate AI review bot): [PR #148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148)
 - [ ] Frontend CSP and browser security headers: [PR #137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137)
 - [ ] Session ownership regression coverage: [PR #138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138)
 - [ ] Rate-limiter expired-bucket cleanup: [PR #153](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/153)
@@ -50,7 +50,6 @@ The following work exists in open pull requests and must not be described as rel
 - [ ] Dependency and lockfile automation: [PR #155](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/155)
 - [ ] Compatible Python dependency minimums: [PR #157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157)
 - [ ] Frontend/toolchain upgrade: [PR #160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160)
-- [ ] Automated AI PR reviewer: [PR #161](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/161) (Draft; workflow activation not yet verified)
 - [ ] Repository governance, audit and project-status documentation: [PR #136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) (includes the documentation previously stacked in PR #143)
 
 These PRs are review candidates, not completed roadmap items. Passing CI does not equal merge, release, independent security approval or production acceptance.
