@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   compile:
@@ -38,6 +39,11 @@ jobs:
           pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-runtime.lock backend/requirements-runtime.in
           pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-dev.lock backend/requirements-dev.in
 
+      # Match the verification workflow: pip-tools may include --no-index in
+      # generated command metadata even though package versions and hashes are unchanged.
+      - name: Normalize generated command metadata
+        run: sed -i 's/ --no-index//' backend/requirements-runtime.lock backend/requirements-dev.lock
+
       - name: Create or update dependency-lock pull request
         id: create_or_update_pr
         continue-on-error: true
@@ -59,7 +65,7 @@ jobs:
           add-paths: |
             backend/requirements-runtime.lock
             backend/requirements-dev.lock
-      - name: Explain manual PR handoff when repository settings block Actions PR creation
+      - name: Explain manual PR handoff when automated PR creation fails
         if: steps.create_or_update_pr.outcome == 'failure'
         run: |
-          echo "::warning::Lockfiles were generated and pushed to automation/update-python-dependency-locks, but repository settings prevent GITHUB_TOKEN from creating pull requests. The branch is ready for a maintainer-created PR."
+          echo "::warning::Lock generation completed, but the automated PR step did not complete. Check the step log to confirm whether automation/update-python-dependency-locks was pushed before opening a maintainer-created PR."
