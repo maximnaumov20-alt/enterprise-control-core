@@ -7,7 +7,7 @@
 
 ## Verified repository baseline
 
-- Default branch is `main`; the recorded main SHA is the squash merge of PR #205.
+- Default branch is `main`; the recorded main SHA is the squash merge of PR #207 (`70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`).
 - No open pull requests were returned by the repository's recent-PR query at this refresh. Verify GitHub before relying on this snapshot.
 - Branch inventory after PR #207 included `main`, the preserved `audit/2026-11-27-followup` archive for closed PR #148, and the merged source branch `test/mfa-postgres-concurrency`. The archive contains potentially useful legacy work and a migration that conflicts with the current migration chain; do not merge it wholesale. The merged test branch is no longer active work; the available GitHub connector does not expose a branch-delete operation, so it remains pending safe cleanup.
 - Main protection was previously verified with PR-required flow, seven required checks, force-push/deletion restrictions and no bypass actors. Re-read the live ruleset before relying on that configuration.
