@@ -273,7 +273,22 @@ jobs:
 
             // Remove explicitly reviewed automation refs only when their exact head,
             // no-open-PR status, PR history and changed-file set all still match.
+            const changedOnPush = new Set([
+              ...(github.event.head_commit?.added || []),
+              ...(github.event.head_commit?.modified || []),
+              ...(github.event.head_commit?.removed || [])
+            ]);
+            const pythonLockInputsChanged = [
+              "backend/requirements-runtime.in",
+              "backend/requirements-dev.in"
+            ].some(path => changedOnPush.has(path));
+
             for (const [name, candidate] of supersededAutomationOrphans) {
+              if (name === "automation/update-python-dependency-locks" && pythonLockInputsChanged) {
+                core.info(`SKIP ${name}: Python dependency inputs changed in this push; lock generator may be updating it`);
+                skipped++;
+                continue;
+              }
               if (openHeads.has(name)) {
                 core.info(`SKIP ${name}: branch is used by an open PR`);
                 skipped++;
