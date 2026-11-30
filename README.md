@@ -61,7 +61,7 @@ python -m app.create_admin
 uvicorn app.main:app --reload
 ```
 
-On Windows PowerShell, set the same variables with `$env:NAME="value"` before running `python -m app.create_admin` and Uvicorn. Also set `$env:ECC_MFA_ENCRYPTION_KEY = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`. Back up this key securely: losing it can make previously encrypted MFA secrets unrecoverable. Keep the same key across restarts and upgrades; key rotation must preserve access to the previous key until existing secrets are re-encrypted or retired. Keep the signing key and administrator password private. The administrator bootstrap command is safe to rerun for an existing email; it does not reset the password.
+On Windows PowerShell, set the same variables with `$env:NAME="value"` before running `python -m app.create_admin` and Uvicorn. Also set `$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $env:ECC_MFA_ENCRYPTION_KEY = ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()`. Back up this key securely: losing it can make previously encrypted MFA secrets unrecoverable. Keep the same key across restarts and upgrades; key rotation must preserve access to the previous key until existing secrets are re-encrypted or retired. Keep the signing key and administrator password private. The administrator bootstrap command is safe to rerun for an existing email; it does not reset the password.
 
 The API will be available at http://127.0.0.1:8000 and interactive documentation at http://127.0.0.1:8000/docs.
 
