@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from redis import Redis
+from app.mfa_rate_limiter import AccountMfaRateLimiter
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy import (
     BigInteger, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
@@ -105,8 +106,6 @@ redis_client = Redis.from_url(redis_url, decode_responses=True) if redis_url els
 login_rate_limiter = LoginRateLimiter(
     AUTH_RATE_LIMIT_MAX, AUTH_RATE_LIMIT_WINDOW_SECONDS, redis_client
 )
-from app.mfa_rate_limiter import AccountMfaRateLimiter
-
 mfa_account_rate_limiter = AccountMfaRateLimiter(
     max_attempts=MFA_RATE_LIMIT_MAX,
     window_seconds=MFA_RATE_LIMIT_WINDOW_SECONDS,
