@@ -42,6 +42,12 @@ SECRET_KEY = os.getenv("ECC_SECRET_KEY")
 ACCESS_TOKEN_MINUTES = int(os.getenv("ACCESS_TOKEN_MINUTES", "20"))
 AUTH_RATE_LIMIT_MAX = int(os.getenv("AUTH_RATE_LIMIT_MAX", "10"))
 AUTH_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60"))
+AUTH_ACCOUNT_RATE_LIMIT_MAX = int(os.getenv("AUTH_ACCOUNT_RATE_LIMIT_MAX", "20"))
+AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS", "300"))
+AUTH_RATE_LIMIT_REQUIRE_REDIS = os.getenv(
+    "AUTH_RATE_LIMIT_REQUIRE_REDIS",
+    "false" if DATABASE_URL.startswith("sqlite") else "true",
+).strip().lower() in {"1", "true", "yes", "on"}
 MFA_RATE_LIMIT_MAX = int(os.getenv("MFA_RATE_LIMIT_MAX", "5"))
 MFA_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("MFA_RATE_LIMIT_WINDOW_SECONDS", "300"))
 MFA_RATE_LIMIT_REQUIRE_REDIS = os.getenv(
@@ -52,6 +58,8 @@ if MFA_RATE_LIMIT_MAX < 1 or MFA_RATE_LIMIT_WINDOW_SECONDS < 1:
     raise RuntimeError("MFA rate-limit settings must be positive integers.")
 if AUTH_RATE_LIMIT_MAX < 1 or AUTH_RATE_LIMIT_WINDOW_SECONDS < 1:
     raise RuntimeError("Authentication rate-limit settings must be positive integers.")
+if AUTH_ACCOUNT_RATE_LIMIT_MAX < 1 or AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS < 1:
+    raise RuntimeError("Account authentication rate-limit settings must be positive integers.")
 if SECRET_KEY and "REPLACE_WITH" in SECRET_KEY:
     raise RuntimeError("ECC_SECRET_KEY is still a placeholder; configure a unique random secret.")
 if SECRET_KEY and len(SECRET_KEY.encode("utf-8")) < 32:
@@ -107,6 +115,9 @@ redis_url = os.getenv("REDIS_URL")
 redis_client = Redis.from_url(redis_url, decode_responses=True) if redis_url else None
 login_rate_limiter = LoginRateLimiter(
     AUTH_RATE_LIMIT_MAX, AUTH_RATE_LIMIT_WINDOW_SECONDS, redis_client
+)
+login_account_rate_limiter = LoginRateLimiter(
+    AUTH_ACCOUNT_RATE_LIMIT_MAX, AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS, redis_client
 )
 mfa_account_rate_limiter = AccountMfaRateLimiter(
     max_attempts=MFA_RATE_LIMIT_MAX,
@@ -1023,7 +1034,7 @@ def readiness():
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={"status": "not_ready", "checks": checks},
             )
-    elif MFA_RATE_LIMIT_REQUIRE_REDIS:
+    elif MFA_RATE_LIMIT_REQUIRE_REDIS or AUTH_RATE_LIMIT_REQUIRE_REDIS:
         checks["redis"] = "required_but_not_configured"
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -1053,7 +1064,22 @@ def login(
             headers={"Retry-After": str(retry_after)},
         )
 
-    user = session.scalar(select(User).where(User.email == form.username.strip().lower()))
+    normalized_username = form.username.strip().lower()
+    account_key = hashlib.sha256(normalized_username.encode("utf-8")).hexdigest()
+    try:
+        account_retry_after = login_account_rate_limiter.check(
+            f"ecc:auth:account:{account_key}"
+        )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Authentication temporarily unavailable")
+    if account_retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Try again later.",
+            headers={"Retry-After": str(account_retry_after)},
+        )
+
+    user = session.scalar(select(User).where(User.email == normalized_username))
     if user is None or not user.is_active or not password_hash.verify(form.password, user.password_hash):
         # Only a resolved tenant account can receive a tenant-scoped event.
         # Unknown usernames and client IPs are deliberately not persisted here.
