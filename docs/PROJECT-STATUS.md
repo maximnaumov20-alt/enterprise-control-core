@@ -2,55 +2,58 @@
 
 **Updated:** 2026-11-30  
 **Repository:** maximnaumov20-alt/enterprise-control-core  
-**Current main at this documentation refresh:** `070a537c81847c9cba9d1bc3c08b86c34dc1b703` (PR #198)  
-**Latest focused audit:** [Post-PR #198 status refresh](audits/2026-11-30-post-pr-198-status-refresh.md)
+**Current main:** `22f2d1320670e0e4a1b2bdccaa19c3840b49e2c5` (PR #205)  
+**Latest status note:** [Post-MFA lifecycle integration](audits/2026-11-30-post-mfa-lifecycle-status.md)
 
 ## Verified repository baseline
 
-- Default branch is `main`; latest verified commit is `070a537c81847c9cba9d1bc3c08b86c34dc1b703` (squash merge of PR #198).
-- Open pull requests: **0 at the time of this refresh**; verify GitHub before relying on this snapshot.
-- Branch inventory before cleanup: `main`, `security/mfa-recovery-code-verifier` (merged PR #198), and `audit/2026-11-27-followup` (preserved archive). The latter is a preserved archive for closed PR #148, not an active development branch. It is intentionally retained because it contains potentially useful legacy work that must be selectively reviewed before any deletion.
-- Main protection ruleset **Protect main** (ID 28054326) was previously verified: PR required, zero approving reviews for the single-maintainer workflow, stale approvals dismissed, review threads resolved, seven required checks, force-push and branch deletion blocked, no bypass actors.
-- Required checks: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
-- PR #195 was merged after its seven required checks passed. Merge commit: [99f74a8](https://github.com/maximnaumov20-alt/enterprise-control-core/commit/99f74a8077c9c17512ba4108da46c7a05f5ffa1c).
-- **PR #198:** recovery-code generation, normalization, Argon2 hashing and verification primitives were merged after all seven required checks passed on head `2143fdeab63695f46da31de6503bf8ac1bb27544`. Merge commit: [070a537](https://github.com/maximnaumov20-alt/enterprise-control-core/commit/070a537c81847c9cba9d1bc3c08b86c34dc1b703). CI run [#792](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46394763038); Security Scan [#602](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46394763028). The optional `archive-recovery-evidence` job was skipped, not required.
+- Default branch is `main`; the recorded main SHA is the squash merge of PR #205.
+- No open pull requests were returned by the repository's recent-PR query at this refresh. Verify GitHub before relying on this snapshot.
+- Branch inventory returned: `main` and `audit/2026-11-27-followup`. The latter is a preserved archive for closed PR #148, not an active development branch. It contains potentially useful legacy work and a migration that conflicts with the current migration chain; do not merge it wholesale.
+- Main protection was previously verified with PR-required flow, seven required checks, force-push/deletion restrictions and no bypass actors. Re-read the live ruleset before relying on that configuration.
+- Required checks previously identified: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
 
-## Recent security foundation merged to main
+## Recent merged work
 
-- **PR #192:** isolated AES-256-GCM encryption helper for TOTP secrets, with organization/user identity bound as AEAD associated data, versioned envelopes and active/previous keyring support.
-- **PR #193:** RFC 6238 TOTP/HOTP primitives, bounded verification window, secret generation and provisioning URI helper.
-- **PR #194:** tenant-scoped `mfa_credentials` schema, composite organization/user key and foreign key, enrollment-state constraints and replay counter.
-- **PR #195:** atomic pending-credential confirmation and monotonic TOTP counter consumption to reject replay.
-- Migration `0014_mfa_credentials` is the current migration after `0013_auth_sessions`. Do not reintroduce the conflicting legacy `0014_mfa_lifecycle` migration from archived PR #148.
+- **PRs #192–#195:** AES-256-GCM TOTP-secret encryption with tenant-bound associated data, RFC 6238 TOTP primitives, tenant-scoped credential schema and atomic replay-counter consumption.
+- **PR #197:** tenant-scoped login challenge and recovery-code schema, atomic challenge/recovery operations and bounded challenge lockout behavior.
+- **PR #198:** recovery-code generation, normalization, Argon2 hashing and verification primitives.
+- **PR #199:** status/security documentation refresh.
+- **PR #200:** tenant-scoped recovery-code issuance; only hashes are persisted and plaintext is returned once.
+- **PR #201:** recovery-code verification and atomic one-time consumption.
+- **PR #202:** account-scoped MFA throttling with Redis atomic counters and fail-closed shared-store behavior.
+- **PR #203:** MFA second-factor login integration; a session is not issued before successful second-factor verification.
+- **PR #204:** enrollment, confirmation, disablement and recovery-code regeneration API lifecycle, reauthentication and session revocation.
+- **PR #205:** frontend MFA security settings and recovery-code controls.
 
-These are security building blocks, **not a complete or enabled MFA user journey**. MFA enrollment endpoints, login challenge integration, recovery-code issuance/persistence/one-time consumption, user-facing UI, operational key provisioning/rotation and controlled rollout are still outstanding. PR #198 supplies only isolated generation/hash/verification primitives. Do not claim that MFA is fully available to users.
+## MFA status
 
-## Main product capabilities
+The main implementation now includes the enrollment and login lifecycle, encrypted TOTP secret storage, atomic replay protection, tenant-scoped challenges, account-level throttling, recovery-code issuance and one-time consumption, session invalidation on sensitive MFA changes, and frontend controls.
 
-- FastAPI backend and React 19 / TypeScript 7 / Vite 8.4 frontend served by Nginx.
-- PostgreSQL, SQLAlchemy and Alembic migrations.
-- Authentication, admin/editor/viewer authorization and tenant-scoped business APIs.
-- Assets, software licences, employees, departments and maintenance requests.
-- Persisted login sessions, mandatory JWT session binding, per-session and account-wide revocation.
-- Redis-backed login rate limiting and cleanup of expired in-memory fallback buckets.
-- Basic audit events and strict SPA CSP/browser security headers.
-- Docker Compose, CI, dependency/container security scans, CycloneDX SBOM generation, backup/restore tooling and S3 recovery-evidence retrieval.
-- MFA cryptographic, schema and atomic replay-prevention foundation described above.
+This is implementation status, not production certification. The following validation remains necessary:
 
-## Remaining work and verified limitations
+1. Run full MFA integration tests against PostgreSQL, not only SQLite/unit tests.
+2. Exercise concurrent TOTP replay and recovery-code consumption, and concurrent recovery-code replacement using PostgreSQL locking semantics.
+3. Verify enabled/disabled users, challenge expiry/attempt limits, account throttling, recovery path, tenant isolation and the invariant that no session is issued before second-factor success.
+4. Verify production key provisioning, rotation, backup and recovery procedures.
 
-1. **Complete MFA flow:** enrollment lifecycle, login challenge, recovery codes, rate limits, key provisioning/rotation and end-to-end tests.
-2. **Recovery operations:** CI and fake-AWS tests do not prove live S3 IAM, off-host retention/durability, immutable backups, independent key escrow, a real restore drill or measured RPO/RTO.
-3. **Independent security review:** no external penetration test or independent assessment has been completed.
-4. **Production deployment:** TLS termination, secrets management, network policy, monitoring, alerting, backup scheduling and incident procedures need environment-specific validation.
-5. **Licensing/IP:** no final software licence or legally reviewed commercial terms have been published; third-party notices and provenance need completion.
-6. **Audit maturity:** basic audit events exist, but tamper-evident storage and a complete event taxonomy remain future work.
-7. **Documentation accuracy:** this refresh corrects stale statements that still described PR #148 as open and all MFA work as absent from main.
+## Remaining project risks
+
+- **Backups:** live S3 IAM/retention, immutable off-host copies, independent key escrow, restore drill and measured RPO/RTO are not confirmed. The backup script's optional encryption behavior needs production-hardening so an unencrypted backup cannot be mistaken for an acceptable production artifact.
+- **Audit maturity:** basic audit records exist, but storage is not tamper-evident and the security-event taxonomy is incomplete. Authentication failures without an authenticated actor need a safe system-event pattern; never record secrets, tokens or recovery codes.
+- **Deployment:** TLS termination, secrets management, network policy, monitoring, alerting, scheduling and incident procedures need environment-specific validation.
+- **Independent review:** no independent penetration test or external security assessment is confirmed.
+- **Architecture:** `backend/app/main.py` remains large and should be split incrementally with behavior-preserving tests.
+- **Licensing/IP:** no final software licence or legally reviewed commercial terms are published; third-party notices and provenance remain unfinished.
+
+## CI evidence
+
+PR #205's seven required checks were reported successful before merge. The connector did not return a separate workflow run for the merge commit SHA, so post-merge CI for that exact SHA is **not verified here**. Do not treat pre-merge checks as post-merge evidence.
 
 ## Readiness
 
-The previous **55%** commercial-MVP estimate is not being carried forward as a fresh measurement. The MFA foundation is a meaningful increment, but the complete workflow and operational acceptance remain incomplete. A defensible updated percentage requires a broader current-main review and explicit weighted acceptance criteria; no valuation is inferred from this status page.
+No new numeric readiness percentage is assigned in this documentation-only refresh. MFA functionality has advanced substantially, but PostgreSQL concurrency validation, backup/restore acceptance, tamper-evident audit storage, independent security review, licensing and deployment hardening remain material release gates. ECC is not production-ready.
 
 ## Branch hygiene
 
-The exact-SHA cleanup workflow is intended to remove merged and explicitly superseded branches only when PR provenance, expected branch head and replacement/main evidence match. It preserves open PR heads and changed refs. PR #198 is merged. Its source branch may be deleted only after checking the exact remote head and confirming no open PR or other references depend on it. The remaining legacy archive branch for PR #148 must not be merged wholesale or deleted before its useful changes have been reviewed and safely extracted.
+The PR #148 archive branch is intentionally retained for selective extraction only. The merged PR #205 source branch was absent from the latest branch inventory. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.
