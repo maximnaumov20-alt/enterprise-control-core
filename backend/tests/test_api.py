@@ -1703,7 +1703,8 @@ def test_department_and_employee_tenant_isolation(client: TestClient) -> None:
 
 
 
-def test_password_change_revokes_existing_access_token(client: TestClient) -> None:
+def test_password_change_revokes_existing_access_token_and_persisted_sessions(client: TestClient) -> None:
+    admin_id = client.get("/api/v1/auth/me").json()["id"]
     response = client.post(
         "/api/v1/auth/change-password",
         json={
@@ -1713,6 +1714,11 @@ def test_password_change_revokes_existing_access_token(client: TestClient) -> No
     )
     assert response.status_code == 200
     assert client.get("/api/v1/auth/me").status_code == 401
+
+    with client.app.state.test_session_factory() as db:
+        sessions = db.scalars(select(AuthSession).where(AuthSession.user_id == admin_id)).all()
+        assert sessions
+        assert all(item.revoked_at is not None for item in sessions)
 
 
 def test_disabling_and_reenabling_user_revokes_old_access_token(client: TestClient) -> None:
@@ -1728,6 +1734,11 @@ def test_disabling_and_reenabling_user_revokes_old_access_token(client: TestClie
         json={"expected_version": response.json()["version"], "is_active": True},
     )
     assert response.status_code == 200
+
+    with client.app.state.test_session_factory() as db:
+        sessions = db.scalars(select(AuthSession).where(AuthSession.user_id == editor_id)).all()
+        assert sessions
+        assert all(item.revoked_at is not None for item in sessions)
 
     client.headers.update({"Authorization": f"Bearer {editor_token}"})
     assert client.get("/api/v1/auth/me").status_code == 401

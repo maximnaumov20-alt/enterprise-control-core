@@ -1230,6 +1230,16 @@ def regenerate_mfa_recovery_codes(
     )
 
 
+def revoke_active_auth_sessions(session: Session, user: User, now: datetime | None = None) -> int:
+    """Mark every active persisted session for this tenant-scoped user as revoked."""
+    revoked_at = now or datetime.now(timezone.utc)
+    return session.query(AuthSession).filter(
+        AuthSession.organization_id == user.organization_id,
+        AuthSession.user_id == user.id,
+        AuthSession.revoked_at.is_(None),
+    ).update({AuthSession.revoked_at: revoked_at}, synchronize_session=False)
+
+
 @app.post("/api/v1/auth/change-password", tags=["authentication"])
 def change_password(
     payload: PasswordChange,
@@ -1241,6 +1251,7 @@ def change_password(
     try:
         user.password_hash = password_hash.hash(payload.new_password)
         user.token_version += 1
+        revoke_active_auth_sessions(session, user)
         record_audit(session, user, "user.password_changed", "user", user.id)
         session.commit()
     except IntegrityError:
@@ -1419,8 +1430,9 @@ def update_user(
 
     previous_role = target.role
     previous_is_active = target.is_active
-    if "is_active" in changes:
+    if "is_active" in changes and not changes["is_active"]:
         target.token_version += 1
+        revoke_active_auth_sessions(session, target)
     for field, value in changes.items():
         setattr(target, field, value)
     try:
