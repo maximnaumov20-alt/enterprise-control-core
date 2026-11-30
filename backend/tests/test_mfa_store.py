@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -67,7 +67,8 @@ def test_confirmation_atomically_activates_and_consumes_initial_counter(database
     with factory() as session:
         credential = session.get(MfaCredential, (org_id, user_id))
         assert credential is not None
-        assert credential.enabled_at == now
+        # SQLite drops timezone metadata on round-trip; the stored UTC wall time is unchanged.
+        assert credential.enabled_at.replace(tzinfo=timezone.utc) == now
         assert credential.pending_expires_at is None
         assert credential.last_used_counter == 1234
 
