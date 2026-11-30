@@ -82,6 +82,7 @@ See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audi
 - PR #203 integrated the MFA second-factor login challenge; access sessions are issued only after successful second-factor verification.
 - PR #204 added enrollment, confirmation, disablement and recovery-code regeneration endpoints, reauthentication requirements and session revocation.
 - PR #205 added MFA security controls to the frontend, including one-time recovery-code display.
-- PR #205 was merged at `22f2d1320670e0e4a1b2bdccaa19c3840b49e2c5`. Its seven required PR checks passed before merge. A separate post-merge workflow run for that merge SHA was not confirmed in the recorded verification.
+- PR #207 added PostgreSQL concurrency regression tests for TOTP counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement. All seven required checks passed, including the PostgreSQL Compose smoke test.
+- PR #207 was squash-merged at `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`; CI run #815 and Security Scan #625 both succeeded.
 
 The archive branch for PR #148 remains intentionally preserved because it contains useful legacy work and a conflicting migration. Do not merge it wholesale.
