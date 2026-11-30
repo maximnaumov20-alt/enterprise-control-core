@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { api, Asset, AssetInput, AssetStatus, AssetHistoryEvent, AuditEvent, AuthSession, CurrentUser, Department, Employee, EmployeeInput, MaintenancePriority, MaintenanceRequest, MaintenanceRequestInput, MaintenanceStatus, ManagedUser, SoftwareLicense, SoftwareLicenseInput, SoftwareLicenseStatus, SoftwareLicenseType, UserRole, setAccessToken } from "./api";
+import { api, Asset, AssetInput, AssetStatus, AssetHistoryEvent, AuditEvent, AuthSession, CurrentUser, Department, Employee, EmployeeInput, MaintenancePriority, MaintenanceRequest, MaintenanceRequestInput, MaintenanceStatus, ManagedUser, MfaEnrollment, MfaStatus, SoftwareLicense, SoftwareLicenseInput, SoftwareLicenseStatus, SoftwareLicenseType, UserRole, setAccessToken } from "./api";
 
 const emptyForm: AssetInput = {
   name: "", asset_tag: "", category: "Компьютер", manufacturer: "",
@@ -69,6 +69,16 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState("");
+  const [mfaStatus, setMfaStatus] = useState<MfaStatus | null>(null);
+  const [mfaEnrollment, setMfaEnrollment] = useState<MfaEnrollment | null>(null);
+  const [mfaPassword, setMfaPassword] = useState("");
+  const [mfaSetupCode, setMfaSetupCode] = useState("");
+  const [mfaDisablePassword, setMfaDisablePassword] = useState("");
+  const [mfaDisableCode, setMfaDisableCode] = useState("");
+  const [mfaRegeneratePassword, setMfaRegeneratePassword] = useState("");
+  const [mfaRegenerateCode, setMfaRegenerateCode] = useState("");
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
+  const [mfaActionLoading, setMfaActionLoading] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [section, setSection] = useState<"assets" | "software" | "maintenance" | "employees" | "users" | "audit" | "security">("assets");
   const [authSessions, setAuthSessions] = useState<AuthSession[]>([]);
@@ -391,9 +401,81 @@ export default function App() {
     setSection("security");
     setError("");
     setSessionsLoading(true);
-    try { setAuthSessions(await api.authSessions()); }
-    catch (e) { setError(e instanceof Error ? e.message : "Не удалось загрузить активные сеансы"); }
+    try {
+      const [sessions, status] = await Promise.all([api.authSessions(), api.mfaStatus()]);
+      setAuthSessions(sessions);
+      setMfaStatus(status);
+    } catch (e) { setError(e instanceof Error ? e.message : "Не удалось загрузить настройки безопасности"); }
     finally { setSessionsLoading(false); }
+  }
+
+  async function beginMfaEnrollment(event: FormEvent) {
+    event.preventDefault();
+    setMfaActionLoading(true);
+    setError("");
+    try {
+      const result = await api.startMfaEnrollment(mfaPassword);
+      setMfaEnrollment(result);
+      setMfaSetupCode("");
+      setMfaPassword("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Не удалось начать настройку MFA"); }
+    finally { setMfaActionLoading(false); }
+  }
+
+  async function confirmMfaEnrollment(event: FormEvent) {
+    event.preventDefault();
+    setMfaActionLoading(true);
+    setError("");
+    try {
+      const result = await api.confirmMfaEnrollment(mfaSetupCode.trim());
+      setMfaRecoveryCodes(result.recovery_codes);
+      setMfaEnrollment(null);
+      setMfaStatus({ status: "enabled", enabled: true, recovery_codes_remaining: result.recovery_codes.length });
+      setAccessToken(null);
+      setToken(null);
+      setCurrentUser(null);
+      setMfaSetupCode("");
+      setNotice("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Не удалось включить MFA"); }
+    finally { setMfaActionLoading(false); }
+  }
+
+  async function disableMfaAccount(event: FormEvent) {
+    event.preventDefault();
+    setMfaActionLoading(true);
+    setError("");
+    try {
+      await api.disableMfa(mfaDisablePassword, mfaDisableCode.trim());
+      setMfaStatus({ status: "disabled", enabled: false, recovery_codes_remaining: 0 });
+      setAccessToken(null);
+      setToken(null);
+      setCurrentUser(null);
+      setMfaDisablePassword("");
+      setMfaDisableCode("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Не удалось отключить MFA"); }
+    finally { setMfaActionLoading(false); }
+  }
+
+  async function regenerateMfaCodes(event: FormEvent) {
+    event.preventDefault();
+    setMfaActionLoading(true);
+    setError("");
+    try {
+      const result = await api.regenerateMfaRecoveryCodes(
+        mfaRegeneratePassword, mfaRegenerateCode.trim()
+      );
+      setMfaRecoveryCodes(result.recovery_codes);
+      setMfaStatus({
+        status: "enabled", enabled: true,
+        recovery_codes_remaining: result.recovery_codes.length
+      });
+      setAccessToken(null);
+      setToken(null);
+      setCurrentUser(null);
+      setMfaRegeneratePassword("");
+      setMfaRegenerateCode("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Не удалось обновить резервные коды"); }
+    finally { setMfaActionLoading(false); }
   }
 
   async function revokeSession(session: AuthSession) {
@@ -578,7 +660,14 @@ export default function App() {
   }
 
   if (!token || !currentUser) return <div className="login-shell">
-    {mfaChallengeToken ? <form className="login-card" onSubmit={handleMfaLogin}>
+    {mfaRecoveryCodes.length > 0 ? <section className="login-card recovery-code-card">
+      <div className="brand login-brand"><div className="brand-mark">E</div><div><strong>ECC</strong><span>CONTROL CENTER</span></div></div>
+      <div className="eyebrow">СОХРАНИТЕ РЕЗЕРВНЫЕ КОДЫ</div>
+      <h1>Настройка MFA завершена</h1>
+      <p>Каждый код можно использовать только один раз. Сохраните их в надёжном месте. После закрытия этого экрана повторно показать их будет нельзя.</p>
+      <div className="recovery-code-grid">{mfaRecoveryCodes.map(code => <code key={code}>{code}</code>)}</div>
+      <button className="primary" type="button" onClick={() => setMfaRecoveryCodes([])}>Я сохранил коды, продолжить</button>
+    </section> : mfaChallengeToken ? <form className="login-card" onSubmit={handleMfaLogin}>
       <div className="brand login-brand"><div className="brand-mark">E</div><div><strong>ECC</strong><span>CONTROL CENTER</span></div></div>
       <div className="eyebrow">ДВУХФАКТОРНАЯ АУТЕНТИФИКАЦИЯ</div>
       <h1>Подтвердите вход</h1>
@@ -818,6 +907,46 @@ export default function App() {
       {section === "security" && <section className="admin-section">
         <div className="page-heading"><div><div className="eyebrow">УПРАВЛЕНИЕ ДОСТУПОМ</div><h1>Безопасность и сеансы</h1><p>Активные входы в эту учётную запись. Завершайте незнакомые или больше не используемые сеансы.</p></div><button className="subtle" onClick={() => void openSecurity()} disabled={sessionsLoading}>Обновить</button></div>
         {error && <div className="alert">{error}</div>}
+        <section className="panel mfa-settings-panel">
+          <div className="panel-heading"><div><h2>Двухфакторная аутентификация</h2><p>Защита входа с помощью приложения-аутентификатора и одноразовых резервных кодов</p></div></div>
+          {mfaStatus === null ? <div className="empty">Загрузка настроек MFA...</div> : mfaStatus.enabled ? <>
+            <div className="mfa-status-line"><span className="status status-active">Включена</span><span>Осталось резервных кодов: <strong>{mfaStatus.recovery_codes_remaining}</strong></span></div>
+            <form className="mfa-action-form" onSubmit={regenerateMfaCodes}>
+              <h3>Обновить резервные коды</h3>
+              <p>Старые коды перестанут работать. Потребуется повторный вход после обновления.</p>
+              <div className="form-grid user-form-grid">
+                <label>Текущий пароль<input type="password" required autoComplete="current-password" value={mfaRegeneratePassword} onChange={e => setMfaRegeneratePassword(e.target.value)} /></label>
+                <label>Новый код из приложения<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={mfaRegenerateCode} onChange={e => setMfaRegenerateCode(e.target.value)} /></label>
+              </div>
+              <button className="subtle" type="submit" disabled={mfaActionLoading}>{mfaActionLoading ? "Обновление..." : "Перевыпустить резервные коды"}</button>
+            </form>
+            <form className="mfa-action-form" onSubmit={disableMfaAccount}>
+              <h3>Отключить MFA</h3>
+              <p>Подтвердите действие текущим паролем и кодом аутентификатора либо неиспользованным резервным кодом. Все активные сеансы будут завершены.</p>
+              <div className="form-grid user-form-grid">
+                <label>Текущий пароль<input type="password" required autoComplete="current-password" value={mfaDisablePassword} onChange={e => setMfaDisablePassword(e.target.value)} /></label>
+                <label>Код подтверждения<input required maxLength={64} value={mfaDisableCode} onChange={e => setMfaDisableCode(e.target.value)} /></label>
+              </div>
+              <button className="danger" type="submit" disabled={mfaActionLoading}>{mfaActionLoading ? "Отключение..." : "Отключить MFA"}</button>
+            </form>
+          </> : mfaEnrollment ? <>
+            <div className="mfa-status-line"><span className="status status-in_repair">Ожидает подтверждения</span><span>Истекает: {new Date(mfaEnrollment.expires_at).toLocaleString()}</span></div>
+            <p className="mfa-instructions">Добавьте учётную запись в приложение-аутентификатор. Можно отсканировать URI, если приложение поддерживает импорт, или ввести секрет вручную.</p>
+            <label>Секрет для ручного ввода<input className="mfa-secret-input" readOnly value={mfaEnrollment.secret} /></label>
+            <label>URI настройки<input className="mfa-secret-input" readOnly value={mfaEnrollment.provisioning_uri} /></label>
+            <form className="mfa-action-form" onSubmit={confirmMfaEnrollment}>
+              <label>Шестизначный код из приложения<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={mfaSetupCode} onChange={e => setMfaSetupCode(e.target.value)} /></label>
+              <button className="primary" type="submit" disabled={mfaActionLoading || mfaSetupCode.length !== 6}>{mfaActionLoading ? "Проверка..." : "Подтвердить и включить MFA"}</button>
+            </form>
+          </> : <>
+            {mfaStatus.status === "pending" && <p className="mfa-instructions">Найдена незавершённая настройка. Продолжите её, чтобы подтвердить приложение.</p>}
+            <form className="mfa-action-form" onSubmit={beginMfaEnrollment}>
+              <p>Для включения MFA потребуется текущий пароль и приложение-аутентификатор на вашем устройстве.</p>
+              <label>Текущий пароль<input type="password" required autoComplete="current-password" value={mfaPassword} onChange={e => setMfaPassword(e.target.value)} /></label>
+              <button className="primary" type="submit" disabled={mfaActionLoading}>{mfaActionLoading ? "Подготовка..." : mfaStatus.status === "pending" ? "Продолжить настройку MFA" : "Настроить MFA"}</button>
+            </form>
+          </>}
+        </section>
         <section className="panel">
           <div className="panel-heading"><div><h2>Активные сеансы</h2><p>{authSessions.length} записей · сведения об устройстве и IP-адресе не собираются</p></div><button className="subtle" onClick={() => void revokeAllSessions()} disabled={sessionActionId !== null}>Завершить все сеансы</button></div>
           {sessionsLoading ? <div className="empty">Загрузка сеансов...</div> : authSessions.length === 0 ? <div className="empty">Активных сеансов нет.</div> : <div className="table-wrap"><table><thead><tr><th>СОЗДАН</th><th>ПОСЛЕДНЯЯ АКТИВНОСТЬ</th><th>ИСТЕКАЕТ</th><th>СТАТУС</th><th>ДЕЙСТВИЕ</th></tr></thead><tbody>
