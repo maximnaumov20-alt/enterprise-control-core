@@ -189,6 +189,9 @@ jobs:
             docker compose logs --no-color migrate
             exit 1
           fi
+          # Run MFA row-lock and conditional-update races against the real PostgreSQL service.
+          docker compose cp scripts/tests/test_mfa_postgres_concurrency.py api:/tmp/test_mfa_postgres_concurrency.py
+          docker compose exec -T -e PYTHONPATH=/app api python /tmp/test_mfa_postgres_concurrency.py
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://localhost:5173/health; then
               break
