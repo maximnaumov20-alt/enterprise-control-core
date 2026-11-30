@@ -20,7 +20,7 @@ from pwdlib import PasswordHash
 from redis import Redis
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy import (
-    CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
+    BigInteger, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
     create_engine, select,
 )
 from sqlalchemy.exc import IntegrityError
@@ -239,6 +239,45 @@ class User(Base):
     )
 
     __mapper_args__ = {"version_id_col": version}
+
+
+class MfaCredential(Base):
+    """One encrypted TOTP credential per user, including pending enrollment state."""
+
+    __tablename__ = "mfa_credentials"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "user_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="CASCADE",
+            name="fk_mfa_credentials_user_same_org",
+        ),
+        CheckConstraint(
+            "(enabled_at IS NULL AND pending_expires_at IS NOT NULL AND last_used_counter IS NULL) "
+            "OR (enabled_at IS NOT NULL AND pending_expires_at IS NULL AND last_used_counter IS NOT NULL)",
+            name="ck_mfa_credentials_enrollment_state",
+        ),
+        CheckConstraint(
+            "last_used_counter IS NULL OR last_used_counter >= 0",
+            name="ck_mfa_credentials_counter_nonnegative",
+        ),
+    )
+
+    organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    encrypted_secret: Mapped[str] = mapped_column(Text, nullable=False)
+    enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pending_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_counter: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
 
 class AuthSession(Base):
