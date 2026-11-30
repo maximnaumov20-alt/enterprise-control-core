@@ -101,7 +101,8 @@ jobs:
               ["security/high-critical-container-scan", { sha: "96b2c95236105250361c609e698bd3168ca1547c", pr: 149, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "HIGH and CRITICAL container scan threshold is included in PR #148" }],
               ["test/mfa-challenge-lockout-regression", { sha: "44df420efe3aafa0a24d7cdffc6a2e26cea176de", pr: 150, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA challenge lockout tests are included in PR #148" }],
               ["test/mfa-e2e-cleanup-hardening", { sha: "8b6350626cb68fb26185e3164af65bfda661e8c0", pr: 146, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA browser E2E and cleanup hardening are included in PR #148" }],
-              ["test/tenant-isolation-regression", { sha: "d8bf0af4dc703404da673fb3c472a3c946b763c0", pr: 151, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "tenant-isolation regressions are included in consolidated MFA PR #148" }]
+              ["test/tenant-isolation-regression", { sha: "d8bf0af4dc703404da673fb3c472a3c946b763c0", pr: 151, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "tenant-isolation regressions are included in consolidated MFA PR #148" }],
+              ["automation/ai-pr-reviewer", { sha: "80de5e139337a4a944a8ee0b949ac99799edbb84", pr: 161, retired: true, reason: "separate GitHub Models reviewer was closed by project decision; ChatGPT remains the sole reviewer" }]
             ]);
             const openPrByNumber = new Map(openPulls.map(pr => [pr.number, pr]));
 
@@ -172,7 +173,7 @@ jobs:
                 skipped++;
                 continue;
               }
-              const requiredReplacements = [
+              const requiredReplacements = candidate.retired ? [] : [
                 { number: candidate.replacementPr, branch: candidate.replacementBranch },
                 ...(candidate.alsoReplacementPRs || [])
               ];
@@ -204,7 +205,9 @@ jobs:
                   continue;
                 }
                 await github.rest.git.deleteRef({ owner, repo, ref: `heads/${name}` });
-                core.info(`DELETED ${name}: preserved by open PR #${candidate.replacementPr}; ${candidate.reason}`);
+                core.info(candidate.retired
+                  ? `DELETED ${name}: explicitly retired by project decision; ${candidate.reason}`
+                  : `DELETED ${name}: preserved by open PR #${candidate.replacementPr}; ${candidate.reason}`);
                 deletedSuperseded++;
               } catch (error) {
                 if (error.status === 404) core.info(`SKIP ${name}: branch no longer exists`);
@@ -250,5 +253,5 @@ jobs:
                 ["Skipped or changed", String(skipped)],
                 ["Open PR branches protected", String(openHeads.size)]
               ])
-              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus a still-open, same-repository replacement PR on its expected branch. One unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
+              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. One unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
               .write();
