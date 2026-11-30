@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Remove merged PR branches with unchanged heads
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const owner = context.repo.owner;
@@ -84,6 +84,14 @@ jobs:
               ["chore/python-dependency-minima-current-main", { sha: "f01defa149753bc1a9b52ce572317913790b17dd", pr: 169, reason: "Python dependency lower bounds were merged by PR #170" }],
               ["chore/verify-python-lockfiles", { sha: "5dd7da106800fe72062c60100aa74845d9d25aea", pr: 140, reason: "deterministic Python lock verification was merged by PR #173" }],
               ["docs/repository-audit-addendum-2026-11-25", { sha: "9053ca6a6970ce2eff14dd9265762f05cc659f88", pr: 143, reason: "repository audit documentation was preserved and published by PR #168" }],
+              ["dependabot/github_actions/actions/checkout-7", { sha: "6b0d58e1e4e946a7245685a74e885b74fc650967", pr: 13, reason: "actions/checkout v7 is already in main via PR #173" }],
+              ["dependabot/github_actions/github-actions-bf5163b8de", { sha: "ea55a5e43873bcc119be65228e229c291dc3802d", pr: 176, reason: "AWS credentials v6 and github-script v9 are consolidated in PR #188" }],
+              ["dependabot/npm_and_yarn/frontend/vite-8.4.0", { sha: "aac5693e89e4ef7736bf51d58794038087461b1d", pr: 177, reason: "Vite 8.4.0 is consolidated in PR #188" }],
+              ["dependabot/pip/backend/httpx-gte-0.29.0-and-lt-1.0", { sha: "1df952e4c11546209f3c16acf9b9599d6086961c", pr: 178, reason: "HTTPX 0.29.0 and regenerated hash lock are consolidated in PR #188" }],
+              ["dependabot/pip/backend/pydantic-settings-gte-2.16.3-and-lt-3.0", { sha: "db0204df7628a5bddd6339c44149f3be0a1bb34a", pr: 179, reason: "Pydantic Settings minimum is consolidated in PR #188" }],
+              ["dependabot/pip/backend/uvicorn-gte-0.54.0-and-lt-1.0", { sha: "f05605591eb1374fceddd57e9c10af813c3dad72", pr: 180, reason: "Uvicorn minimum is consolidated in PR #188" }],
+              ["dependabot/pip/backend/psycopg-gte-3.3.9-and-lt-4.0", { sha: "0824965e253f138525a4c9298826f40116211f09", pr: 181, reason: "Psycopg minimum is consolidated in PR #188" }],
+              ["dependabot/pip/backend/pyjwt-gte-2.15.1-and-lt-3.0", { sha: "8b84f12292e9571507fe4c2fe63ae7015d426447", pr: 182, reason: "PyJWT minimum is consolidated in PR #188" }]
               ["chore/consolidated-frontend-stack", { sha: "9f23d220a8d5fa44d7e2f83a6311131b629c18e8", pr: 160, reason: "frontend stack was ported to current main and merged by PR #174" }],
               ["chore/frontend-stack-main-refresh", { sha: "cc75edd4ee7e05762a3b95a8ce1dee071c5ffdc3", pr: 171, reason: "frontend stack was refreshed and merged by PR #174" }],
               ["chore/coherent-react-19-upgrade", { sha: "c1414458e2252a4c3ef5522c8c89c33eaf1b85a1", pr: 158, reason: "React 19 upgrade was merged by PR #174" }],
@@ -100,12 +108,19 @@ jobs:
 
             // Explicitly reviewed automation-only refs with no active PR. Each entry
             // requires an exact SHA and an exact changed-file set before deletion.
-            const supersededAutomationOrphans = new Map([
+            const supersededOrphanBranches = new Map([
               ["automation/frontend-lockfile", {
                 sha: "223d061f50c144b766fae524e606dbfc78a8583b",
+                expectedAhead: 1,
                 expectedFiles: ["frontend/package-lock.json"],
                 reason: "bootstrap lockfile workflow is retired; current package-lock is committed and required CI uses npm ci"
               }],
+              ["security/require-persisted-session-tokens", {
+                sha: "39536ef360341b50dd84a49908476d9e62608a30",
+                expectedAhead: 5,
+                expectedFiles: ["backend/app/main.py", "backend/tests/test_api.py", "backend/tests/test_rbac.py"],
+                reason: "persisted-session token binding was re-created and merged by PR #187"
+              }]
             ]);
 
             // Closed/unmerged source branches whose changes have been ported into
@@ -268,7 +283,7 @@ jobs:
 
             // Remove explicitly reviewed automation refs only when their exact head,
             // no-open-PR status, PR history and changed-file set all still match.
-            for (const [name, candidate] of supersededAutomationOrphans) {
+            for (const [name, candidate] of supersededOrphanBranches) {
               if (openHeads.has(name)) {
                 core.info(`SKIP ${name}: branch is used by an open PR`);
                 skipped++;
@@ -294,7 +309,7 @@ jobs:
                 });
                 const actualFiles = (comparison.data.files || []).map(file => file.filename).sort();
                 const expectedFiles = [...candidate.expectedFiles].sort();
-                if (comparison.data.ahead_by !== 1 ||
+                if (comparison.data.ahead_by !== (candidate.expectedAhead ?? 1) ||
                     JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
                   core.info(`SKIP ${name}: unexpected ancestry or changed-file set`);
                   skipped++;
@@ -316,9 +331,9 @@ jobs:
                 ["Merged PR branches deleted", String(deletedMerged)],
                 ["Verified superseded branches deleted", String(deletedSuperseded)],
                 ["Unassociated behind-only branches deleted", String(deletedOrphan)],
-                ["Reviewed automation-only orphan branches deleted", String(deletedAutomationOrphan)],
+                ["Reviewed orphan branches deleted", String(deletedAutomationOrphan)],
                 ["Skipped or changed", String(skipped)],
                 ["Open PR branches protected", String(openHeads.size)]
               ])
-              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. Automation-only orphan refs require an exact SHA, no active or unmerged PR, exactly one commit ahead, and an exact changed-file allowlist. One legacy unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
+              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. Explicit orphan refs require an exact SHA, no active or unmerged PR, the expected number of commits ahead, and an exact changed-file allowlist. One legacy unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
               .write();
