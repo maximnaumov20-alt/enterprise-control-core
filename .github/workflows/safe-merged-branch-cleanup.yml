@@ -91,7 +91,7 @@ jobs:
               ["dependabot/pip/backend/pydantic-settings-gte-2.16.3-and-lt-3.0", { sha: "db0204df7628a5bddd6339c44149f3be0a1bb34a", pr: 179, reason: "Pydantic Settings minimum is consolidated in PR #188" }],
               ["dependabot/pip/backend/uvicorn-gte-0.54.0-and-lt-1.0", { sha: "f05605591eb1374fceddd57e9c10af813c3dad72", pr: 180, reason: "Uvicorn minimum is consolidated in PR #188" }],
               ["dependabot/pip/backend/psycopg-gte-3.3.9-and-lt-4.0", { sha: "0824965e253f138525a4c9298826f40116211f09", pr: 181, reason: "Psycopg minimum is consolidated in PR #188" }],
-              ["dependabot/pip/backend/pyjwt-gte-2.15.1-and-lt-3.0", { sha: "8b84f12292e9571507fe4c2fe63ae7015d426447", pr: 182, reason: "PyJWT minimum is consolidated in PR #188" }]
+              ["dependabot/pip/backend/pyjwt-gte-2.15.1-and-lt-3.0", { sha: "8b84f12292e9571507fe4c2fe63ae7015d426447", pr: 182, reason: "PyJWT minimum is consolidated in PR #188" }],
               ["chore/consolidated-frontend-stack", { sha: "9f23d220a8d5fa44d7e2f83a6311131b629c18e8", pr: 160, reason: "frontend stack was ported to current main and merged by PR #174" }],
               ["chore/frontend-stack-main-refresh", { sha: "cc75edd4ee7e05762a3b95a8ce1dee071c5ffdc3", pr: 171, reason: "frontend stack was refreshed and merged by PR #174" }],
               ["chore/coherent-react-19-upgrade", { sha: "c1414458e2252a4c3ef5522c8c89c33eaf1b85a1", pr: 158, reason: "React 19 upgrade was merged by PR #174" }],
