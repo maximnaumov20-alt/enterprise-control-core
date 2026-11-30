@@ -8,7 +8,7 @@ Source-available platform in development for managing company IT assets, softwar
 
 **[Open the product roadmap](docs/ROADMAP.md)** for current implementation status, priorities and planned development phases.
 
-The roadmap is maintained in the repository and distinguishes completed work from items still in progress or awaiting validation. For release readiness and operational acceptance criteria, see the [production deployment checklist](docs/PRODUCTION-DEPLOYMENT.md), [backup operations runbook](docs/BACKUP-OPERATIONS-RUNBOOK.md), [historical full technical audit](docs/audits/2026-11-25-full-audit.md) and [repository-wide audit addendum](docs/audits/2026-11-25-repository-audit-addendum.md), and [latest full audit (2026-11-29)](docs/audits/2026-11-29-full-audit.md).
+The roadmap is maintained in the repository and distinguishes completed work from items still in progress or awaiting validation. For release readiness and operational acceptance criteria, see the [production deployment checklist](docs/PRODUCTION-DEPLOYMENT.md), [backup operations runbook](docs/BACKUP-OPERATIONS-RUNBOOK.md), [historical full technical audit](docs/audits/2026-11-25-full-audit.md) and [repository-wide audit addendum](docs/audits/2026-11-25-repository-audit-addendum.md), and [latest full audit (2026-11-30)](docs/audits/2026-11-30-full-audit.md).
 
 > **Status: early development.** This repository is a starter foundation, not a production-ready enterprise system. Authentication, role-based permissions, organization-scoped asset access, per-user access-token invalidation after password or account-state changes, login rate limiting and basic audit events are implemented. Persisted login sessions with individual and account-wide revocation are implemented. MFA lifecycle is under review and is not production-ready. Refresh-token support, production hardening, independent security review and tamper-evident audit storage remain outstanding. Do not use it with sensitive or production data.
 
@@ -51,6 +51,8 @@ alembic upgrade head
 
 # macOS/Linux: generate a signing key and set the initial admin credentials.
 export ECC_SECRET_KEY="$(openssl rand -hex 32)"
+# Required by the MFA-capable application startup; keep this key backed up separately.
+export ECC_MFA_ENCRYPTION_KEY="$(openssl rand -hex 32)"
 export ECC_ADMIN_EMAIL="admin@example.com"
 export ECC_ADMIN_PASSWORD="replace-with-a-unique-password-of-at-least-12-characters"
 export ECC_ORGANIZATION_NAME="Example Organization"
@@ -59,7 +61,7 @@ python -m app.create_admin
 uvicorn app.main:app --reload
 ```
 
-On Windows PowerShell, set the same variables with `$env:NAME="value"` before running `python -m app.create_admin` and Uvicorn. Keep the signing key and administrator password private. The administrator bootstrap command is safe to rerun for an existing email; it does not reset the password.
+On Windows PowerShell, set the same variables with `$env:NAME="value"` before running `python -m app.create_admin` and Uvicorn. Also set `$env:ECC_MFA_ENCRYPTION_KEY = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`. Back up this key securely: losing it can make previously encrypted MFA secrets unrecoverable. Keep the same key across restarts and upgrades; key rotation must preserve access to the previous key until existing secrets are re-encrypted or retired. Keep the signing key and administrator password private. The administrator bootstrap command is safe to rerun for an existing email; it does not reset the password.
 
 The API will be available at http://127.0.0.1:8000 and interactive documentation at http://127.0.0.1:8000/docs.
 
