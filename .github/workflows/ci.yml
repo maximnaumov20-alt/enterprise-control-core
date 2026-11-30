@@ -114,6 +114,7 @@ jobs:
           sed -i \
             -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci-postgres-secret-1234567890/" \
             -e "s/^ECC_SECRET_KEY=.*/ECC_SECRET_KEY=ci-jwt-secret-1234567890-abcdefghijklmnopqrstuvwxyz/" \
+            -e "s/^ECC_MFA_ENCRYPTION_KEY=.*/ECC_MFA_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY/" \
             -e "s/^ECC_ADMIN_EMAIL=.*/ECC_ADMIN_EMAIL=ci-admin@example.com/" \
             -e "s/^ECC_ADMIN_PASSWORD=.*/ECC_ADMIN_PASSWORD=ci-admin-password-123456/" .env
           docker compose config --quiet
@@ -183,6 +184,7 @@ jobs:
           sed -i \
             -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci-postgres-secret-1234567890/" \
             -e "s/^ECC_SECRET_KEY=.*/ECC_SECRET_KEY=ci-jwt-secret-1234567890-abcdefghijklmnopqrstuvwxyz/" \
+            -e "s/^ECC_MFA_ENCRYPTION_KEY=.*/ECC_MFA_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY/" \
             -e "s/^ECC_ADMIN_EMAIL=.*/ECC_ADMIN_EMAIL=ci-admin@example.com/" \
             -e "s/^ECC_ADMIN_PASSWORD=.*/ECC_ADMIN_PASSWORD=ci-admin-password-123456/" .env
           if ! docker compose up --build --detach; then
@@ -192,6 +194,9 @@ jobs:
           # Run MFA row-lock and conditional-update races against the real PostgreSQL service.
           docker compose cp scripts/tests/test_mfa_postgres_concurrency.py api:/tmp/test_mfa_postgres_concurrency.py
           docker compose exec -T -e PYTHONPATH=/app api python /tmp/test_mfa_postgres_concurrency.py
+          # Exercise the complete MFA login API flow against the same disposable PostgreSQL database.
+          docker compose cp scripts/tests/test_mfa_postgres_login_e2e.py api:/tmp/test_mfa_postgres_login_e2e.py
+          docker compose exec -T -e PYTHONPATH=/app api python /tmp/test_mfa_postgres_login_e2e.py
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://localhost:5173/health; then
               break
