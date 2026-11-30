@@ -103,7 +103,9 @@ jobs:
         run: npm run build
 
   docker-build:
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04 runner image currently lacks the age package in its configured apt sources.
+    # Keep the encrypted PostgreSQL restore drill on the supported 24.04 image.
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
