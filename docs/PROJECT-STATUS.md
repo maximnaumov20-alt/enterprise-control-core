@@ -2,8 +2,8 @@
 
 **Updated:** 2026-11-30  
 **Repository:** maximnaumov20-alt/enterprise-control-core  
-**Current main:** `22f2d1320670e0e4a1b2bdccaa19c3840b49e2c5` (PR #205)  
-**Latest status note:** [Post-MFA lifecycle integration](audits/2026-11-30-post-mfa-lifecycle-status.md)
+**Current main:** `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0` (PR #207)  
+**Latest status note:** [PostgreSQL MFA concurrency validation](audits/2026-11-30-post-pr-207-postgres-mfa-concurrency.md)
 
 ## Verified repository baseline
 
