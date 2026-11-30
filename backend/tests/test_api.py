@@ -1733,6 +1733,56 @@ def test_disabling_and_reenabling_user_revokes_old_access_token(client: TestClie
     assert client.get("/api/v1/auth/me").status_code == 401
 
 
+def test_user_role_and_activation_changes_have_specific_audit_events(client: TestClient) -> None:
+    users = client.get("/api/v1/users").json()
+    editor = next(user for user in users if user["email"] == "editor.a@example.com")
+
+    changed_role = client.patch(
+        f"/api/v1/users/{editor['id']}",
+        json={"expected_version": editor["version"], "role": "viewer"},
+    )
+    assert changed_role.status_code == 200
+    assert changed_role.json()["role"] == "viewer"
+
+    deactivated = client.patch(
+        f"/api/v1/users/{editor['id']}",
+        json={"expected_version": changed_role.json()["version"], "is_active": False},
+    )
+    assert deactivated.status_code == 200
+    assert deactivated.json()["is_active"] is False
+
+    reactivated = client.patch(
+        f"/api/v1/users/{editor['id']}",
+        json={"expected_version": deactivated.json()["version"], "is_active": True},
+    )
+    assert reactivated.status_code == 200
+    assert reactivated.json()["is_active"] is True
+
+    events = client.get("/api/v1/audit-events").json()
+    target_events = [
+        event for event in events
+        if event["entity_type"] == "user" and event["entity_id"] == str(editor["id"])
+    ]
+    role_events = [event for event in target_events if event["action"] == "user.role_changed"]
+    assert len(role_events) == 1
+    assert role_events[0]["details"] == {
+        "previous_role": "editor",
+        "new_role": "viewer",
+    }
+    assert role_events[0]["organization_id"] == editor["organization_id"]
+    assert role_events[0]["actor_user_id"] == 1
+
+    state_events = {
+        event["action"]: event["details"]
+        for event in target_events
+        if event["action"] in {"user.deactivated", "user.reactivated"}
+    }
+    assert state_events == {
+        "user.deactivated": {"previous_is_active": True, "new_is_active": False},
+        "user.reactivated": {"previous_is_active": False, "new_is_active": True},
+    }
+
+
 def test_cross_tenant_write_endpoints_and_audit_are_isolated(client: TestClient) -> None:
     # Create related records in Company A.
     department_a = client.post(
