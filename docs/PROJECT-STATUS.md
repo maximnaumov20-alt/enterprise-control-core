@@ -52,7 +52,7 @@ All nine open PR branches are currently behind main by three commits. The reposi
 
 ## Main protection
 
-The branches API returns `protected: true` for `main`. The repository hardening record documents the live ruleset snapshot from 2026-11-30. Its exact required checks and approval policy should be re-read after workflow changes; no direct-push negative test has been attempted against main.
+The live GitHub Rulesets API confirms active ruleset `Protect main` (ID `28054326`) targeting only `refs/heads/main`. It requires PRs, 0 approving reviews, stale-review dismissal, review-thread resolution, seven strict required checks (`test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, `Container image vulnerability scan`), deletion and force-push restrictions, and has no bypass actors. Browser E2E and MFA PostgreSQL concurrency are not among the seven required checks. No direct-push negative test has been attempted against main.
 
 ## Release blockers
 
