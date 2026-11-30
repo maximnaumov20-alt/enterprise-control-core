@@ -211,6 +211,9 @@ def confirm_enrollment(
         )
         raise HTTPException(status_code=401, detail="Invalid authenticator code or expired enrollment")
 
+    # The atomic UPDATE intentionally bypasses ORM synchronization. Expire the
+    # loaded row so subsequent status reads observe the committed enabled state.
+    session.expire(credential)
     try:
         recovery_codes = issue_recovery_codes(
             session,
