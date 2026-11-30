@@ -128,6 +128,7 @@ export default function App() {
       const result = await api.login(email.trim().toLowerCase(), password);
       setPassword("");
       if (result.mfa_required && result.challenge_token) {
+        setAccessToken(null);
         setMfaChallengeToken(result.challenge_token);
         setMfaCode("");
         return;
