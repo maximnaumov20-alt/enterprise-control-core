@@ -10,7 +10,10 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
+import json
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 from sqlalchemy import delete, select
 
 from app import main
@@ -65,21 +68,46 @@ def _enable_mfa(session, user: User, secret: str, keyring, now: datetime) -> Non
     )
 
 
-def _login(client: TestClient, email: str) -> dict:
-    response = client.post(
+class _Response:
+    def __init__(self, status_code: int, body: bytes, headers) -> None:
+        self.status_code = status_code
+        self.text = body.decode("utf-8", errors="replace")
+        self.headers = headers
+
+    def json(self) -> dict:
+        return json.loads(self.text)
+
+
+def _request(path: str, *, form: dict | None = None, payload: dict | None = None) -> _Response:
+    headers = {}
+    if form is not None:
+        data = urlencode(form).encode("utf-8")
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    else:
+        data = json.dumps(payload or {}).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = Request(f"http://127.0.0.1:8000{path}", data=data, headers=headers, method="POST")
+    try:
+        with urlopen(request, timeout=15) as response:
+            return _Response(response.status, response.read(), response.headers)
+    except HTTPError as error:
+        return _Response(error.code, error.read(), error.headers)
+
+
+def _login(email: str) -> dict:
+    response = _request(
         "/api/v1/auth/token",
-        data={"username": email, "password": "CI-only-password-12345"},
+        form={"username": email, "password": "CI-only-password-12345"},
     )
     assert response.status_code == 200, response.text
     return response.json()
 
 
-def _verify(client: TestClient, challenge: str, code: str):
-    return client.post(
+def _verify(challenge: str, code: str):
+    return _request(
         "/api/v1/auth/mfa/challenge/verify",
-        json={"challenge_token": challenge, "code": code},
+        payload={"challenge_token": challenge, "code": code},
     )
-
 
 def _assert_session_exists(token: str, user_id: int) -> str:
     payload = main.jwt.decode(
@@ -112,7 +140,6 @@ def main_test() -> None:
     now = datetime.now(timezone.utc)
     organization_ids: list[int] = []
     user_ids: list[int] = []
-    client = TestClient(app)
 
     try:
         with SessionLocal() as session:
@@ -177,14 +204,14 @@ def main_test() -> None:
             email_by_id = {user.id: user.email for user in users}
 
         # Users without MFA retain the normal password-to-session flow.
-        plain = _login(client, email_by_id[plain_id])
+        plain = _login(email_by_id[plain_id])
         assert plain["mfa_required"] is False
         assert plain["challenge_token"] is None
         assert plain["access_token"]
         _assert_session_exists(plain["access_token"], plain_id)
 
         # Password authentication for an MFA user creates only a challenge.
-        challenge = _login(client, email_by_id[totp_id])
+        challenge = _login(email_by_id[totp_id])
         assert challenge["mfa_required"] is True
         assert challenge["access_token"] is None
         assert challenge["challenge_token"]
@@ -195,13 +222,13 @@ def main_test() -> None:
 
         # A valid code belonging to another tenant cannot complete this challenge.
         wrong_tenant = _verify(
-            client, challenge["challenge_token"],
+            challenge["challenge_token"],
             totp_code(other_secret, timestamp=datetime.now(timezone.utc).timestamp()),
         )
         assert wrong_tenant.status_code == 401, wrong_tenant.text
 
         verified = _verify(
-            client, challenge["challenge_token"],
+            challenge["challenge_token"],
             totp_code(totp_secret, timestamp=datetime.now(timezone.utc).timestamp()),
         )
         assert verified.status_code == 200, verified.text
@@ -209,13 +236,13 @@ def main_test() -> None:
         _assert_session_exists(verified.json()["access_token"], totp_id)
 
         replay = _verify(
-            client, challenge["challenge_token"],
+            challenge["challenge_token"],
             totp_code(totp_secret, timestamp=datetime.now(timezone.utc).timestamp()),
         )
         assert replay.status_code == 401
 
         # An expired persisted challenge cannot issue a session.
-        expired = _login(client, email_by_id[expired_id])
+        expired = _login(email_by_id[expired_id])
         expired_hash = hashlib.sha256(
             expired["challenge_token"].encode("utf-8")
         ).hexdigest()
@@ -229,7 +256,7 @@ def main_test() -> None:
             row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
             session.commit()
         expired_result = _verify(
-            client, expired["challenge_token"],
+            expired["challenge_token"],
             totp_code(expired_secret, timestamp=datetime.now(timezone.utc).timestamp()),
         )
         assert expired_result.status_code == 401
@@ -239,8 +266,8 @@ def main_test() -> None:
             ) is None
 
         # Recovery login consumes exactly one code and revokes older sessions.
-        recovery = _login(client, email_by_id[recovery_id])
-        recovered = _verify(client, recovery["challenge_token"], recovery_code)
+        recovery = _login(email_by_id[recovery_id])
+        recovered = _verify(recovery["challenge_token"], recovery_code)
         assert recovered.status_code == 200, recovered.text
         _assert_session_exists(recovered.json()["access_token"], recovery_id)
         with SessionLocal() as session:
@@ -257,7 +284,7 @@ def main_test() -> None:
 
         # Account-scoped throttling blocks a sixth invalid proof, independently
         # of the per-challenge attempt ceiling.
-        throttled = _login(client, email_by_id[throttle_id])
+        throttled = _login(email_by_id[throttle_id])
         invalid_code = next(
             candidate
             for candidate in (f"{value:06d}" for value in range(1_000_000))
@@ -269,9 +296,9 @@ def main_test() -> None:
             ) is None
         )
         for _ in range(5):
-            failed = _verify(client, throttled["challenge_token"], invalid_code)
+            failed = _verify(throttled["challenge_token"], invalid_code)
             assert failed.status_code == 401, failed.text
-        blocked = _verify(client, throttled["challenge_token"], invalid_code)
+        blocked = _verify(throttled["challenge_token"], invalid_code)
         assert blocked.status_code == 429, blocked.text
         assert int(blocked.headers["Retry-After"]) > 0
         with SessionLocal() as session:
@@ -285,7 +312,6 @@ def main_test() -> None:
             "challenge expiry, recovery one-time use/session revocation, account throttling)"
         )
     finally:
-        client.close()
         if organization_ids:
             with SessionLocal() as session:
                 session.execute(
