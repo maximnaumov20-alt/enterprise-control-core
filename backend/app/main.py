@@ -56,6 +56,7 @@ class LoginRateLimiter:
         self.redis_client = redis_client
         self._lock = threading.Lock()
         self._buckets: dict[str, tuple[int, float]] = {}
+        self._checks_since_cleanup = 0
 
     def check(self, key: str) -> int | None:
         if self.redis_client is not None:
@@ -71,6 +72,16 @@ class LoginRateLimiter:
 
         now = time.monotonic()
         with self._lock:
+            # Bound memory use when Redis is unavailable by pruning expired client buckets.
+            self._checks_since_cleanup += 1
+            if self._checks_since_cleanup >= 256:
+                self._buckets = {
+                    bucket_key: bucket
+                    for bucket_key, bucket in self._buckets.items()
+                    if bucket[1] > now
+                }
+                self._checks_since_cleanup = 0
+
             count, expires_at = self._buckets.get(key, (0, now + self.window_seconds))
             if now >= expires_at:
                 count, expires_at = 0, now + self.window_seconds
