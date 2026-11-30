@@ -32,7 +32,7 @@
 - **PR #215:** audit events for user role changes, deactivation and reactivation.
 - **PR #216:** persisted revocation of active authentication sessions on password change and user deactivation.
 - **PR #222:** open test-only PR for MFA audit-write rollback; not included in main.
-- **PR #223:** open documentation PR containing the 2026-12-01 full audit and documentation corrections; not included in main until merged.
+- **PR #223:** open audit/security PR containing the 2026-12-01 full audit, documentation corrections and password-login throttling hardening; not included in main until merged.
 
 ## Audit integrity status
 
