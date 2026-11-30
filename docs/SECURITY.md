@@ -25,7 +25,7 @@ ECC is an early-development project. Authentication, role checks, organization-s
 ## Important remaining limitations
 
 - Persisted per-login sessions support selective session revocation and account-wide logout. Access tokens are checked against their session record on authenticated requests. There is no refresh-token flow or token rotation yet.
-- MFA is not yet integrated into enrollment or login. TOTP encryption, verification primitives, tenant-scoped persistence, replay-counter consumption and recovery-code generation/hash/verification primitives exist, but no complete MFA journey is enabled. Recovery codes are not yet issued/persisted/consumed by an end-to-end workflow. Password reset and email verification are not implemented. Login throttling is implemented; account-level MFA throttling is not.
+- MFA enrollment, login challenge, TOTP verification, atomic replay protection, account-scoped throttling, recovery-code issuance and one-time consumption, session revocation and frontend controls are implemented in main (PRs #192–#205). PostgreSQL concurrency and full deployment validation remain outstanding. Password reset and email verification are not implemented.
 - Audit events are application-level records, not tamper-proof or cryptographically chained. Database administrators can alter them.
 - Organization provisioning is currently performed by the bootstrap command. There is no self-service tenant signup.
 - There is no independent penetration test, formal threat model, production backup/restore certification or compliance assessment.
@@ -39,7 +39,7 @@ A private vulnerability reporting channel has not yet been configured. Do not pu
 
 - Independent security review and penetration testing
 - HTTPS at the deployment boundary and strict network access controls
-- Complete MFA enrollment/login enforcement and secure account recovery
+- Complete PostgreSQL-backed MFA concurrency/integration validation, operational key management and secure account recovery acceptance
 - Refresh-token rotation or another suitable revocation strategy
 - Tamper-evident audit retention and restricted database administration
 - Encrypted off-host backups and regularly tested restores

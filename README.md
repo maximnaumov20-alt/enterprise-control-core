@@ -4,11 +4,11 @@ Source-available platform in development for managing company IT assets, softwar
 
 ## Project status and roadmap
 
-**[Open the product roadmap](docs/ROADMAP.md)** for implementation status and priorities. See the [current project status](docs/PROJECT-STATUS.md) and [latest main-branch audit](docs/audits/2026-11-30-post-integration-refresh.md) for the verified repository baseline.
+**[Open the product roadmap](docs/ROADMAP.md)** for implementation status and priorities. See the [current project status](docs/PROJECT-STATUS.md) and [latest main-branch audit](docs/audits/2026-11-30-post-mfa-lifecycle-status.md) for the verified repository baseline.
 
 The roadmap is maintained in the repository and distinguishes completed work from items still in progress or awaiting validation. For release readiness and operational acceptance criteria, see the [production deployment checklist](docs/PRODUCTION-DEPLOYMENT.md) and [full technical audit](docs/audits/2026-11-25-full-audit.md).
 
-> **Status: early development.** This repository is not production-ready. Authentication, tenant-scoped authorization, persisted-session-bound JWTs, session revocation, Redis-backed login rate limiting, basic audit events and strict SPA browser security headers are implemented. The MFA foundation is now in `main`: TOTP primitives, AES-256-GCM secret encryption, tenant-scoped credential storage and atomic replay-counter persistence (PRs #192–#195). Full MFA enrollment/login integration, recovery codes, key provisioning/rotation and operational acceptance are not yet complete. Backup tooling and offline recovery tests exist, but live recovery validation, independent security review, production hardening, refresh-token support and tamper-evident audit storage remain outstanding. Do not use it with sensitive or production data.
+> **Status: early development.** This repository is not production-ready. Authentication, tenant-scoped authorization, persisted-session-bound JWTs, session revocation, Redis-backed login rate limiting, basic audit events and strict SPA browser security headers are implemented. The MFA lifecycle is now implemented in `main`: encrypted TOTP enrollment and confirmation, tenant-scoped login challenges, atomic replay protection, account-level throttling, recovery-code issuance and one-time consumption, session revocation, and Security-page controls (PRs #192–#205). PostgreSQL concurrency validation, operational key management and deployment acceptance remain outstanding. Backup tooling and offline recovery tests exist, but live recovery validation, independent security review, production hardening, refresh-token support and tamper-evident audit storage remain outstanding. Do not use it with sensitive or production data.
 
 ## Community edition
 
