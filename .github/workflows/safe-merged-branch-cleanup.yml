@@ -81,6 +81,31 @@ jobs:
               sha: "b60b9aec0bd7b31b1ab97b9b95a74affb8650161"
             };
 
+            // Closed/unmerged source branches whose changes have been ported into
+            // a still-open consolidated replacement PR. Keep the source until the
+            // replacement PR is confirmed open on the expected branch.
+            const supersededByOpenPR = new Map([
+              ["chore/add-cryptography-runtime-dependency", { sha: "6b770b98c0ad5833209c469d4862a289f5b48020", pr: 135, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "cryptography runtime dependency is included in consolidated MFA PR #148" }],
+              ["chore/coherent-react-19-upgrade", { sha: "c1414458e2252a4c3ef5522c8c89c33eaf1b85a1", pr: 158, replacementPr: 160, replacementBranch: "chore/consolidated-frontend-stack", reason: "React 19 upgrade is included in consolidated frontend PR #160" }],
+              ["chore/coherent-vite-8-plugin-react-6", { sha: "29f80de749d7de92de6eb899053840a5412d6a76", pr: 159, replacementPr: 160, replacementBranch: "chore/consolidated-frontend-stack", reason: "Vite 8 and React plugin upgrade are included in consolidated frontend PR #160" }],
+              ["chore/grouped-frontend-container-updates", { sha: "e18f82ef7054f8ef9aaadf8b0404558f9f374c52", pr: 156, replacementPr: 160, replacementBranch: "chore/consolidated-frontend-stack", reason: "Node and Nginx image updates are included in consolidated frontend PR #160" }],
+              ["chore/verify-python-lockfiles", { sha: "5dd7da106800fe72062c60100aa74845d9d25aea", pr: 140, replacementPr: 155, replacementBranch: "chore/grouped-github-actions-updates", reason: "Python lockfile verification is recovered in consolidated automation PR #155" }],
+              ["docs/refresh-mfa-roadmap-status", { sha: "32719a3a9f3622ca82cb6e71ff1ab4b621546d1d", pr: 147, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA roadmap and README updates are included in consolidated MFA PR #148" }],
+              ["docs/repository-audit-addendum-2026-11-25", { sha: "9053ca6a6970ce2eff14dd9265762f05cc659f88", pr: 143, replacementPr: 136, replacementBranch: "chore/repository-governance-hardening", reason: "audit report and addendum are included in governance PR #136" }],
+              ["feat/mfa-encrypted-secret-storage", { sha: "55678e36da5adf19d28153a69feec1c0d6691d30", pr: 141, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "encrypted MFA secret storage is included in consolidated MFA PR #148" }],
+              ["feat/mfa-enrollment-login-recovery", { sha: "3f5752ad03dfe92e33d96b3766560f01ded99e04", pr: 144, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA enrollment, login and recovery are included in consolidated MFA PR #148" }],
+              ["feat/mfa-frontend-flow", { sha: "e46a095d6f76a947b365b2d564e6b99faa7d06ed", pr: 145, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA frontend flow is included in consolidated MFA PR #148" }],
+              ["feat/mfa-totp-primitives", { sha: "1a922899fa50674c6f9ba32520d74fb292ea7c8c", pr: 134, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "TOTP primitives are included in consolidated MFA PR #148" }],
+              ["feat/retrieve-recovery-evidence-s3", { sha: "8d32c2512430d76de15a9e7e7e2ae4adf673368f", pr: 101, replacementPr: 154, replacementBranch: "reconcile/recovery-evidence-s3-main", reason: "verified S3 recovery-evidence retrieval is ported into PR #154" }],
+              ["fix/auth-rate-limiter-expired-bucket-cleanup", { sha: "00d00947d5eaf7d41bd71e1d49c124150e8bc4ba", pr: 152, replacementPr: 153, replacementBranch: "fix/auth-rate-limiter-cleanup-main", alsoReplacementPRs: [{ number: 148, branch: "audit/2026-11-27-followup" }], reason: "rate-limit cleanup is in PR #153; the stacked MFA changes are preserved in PR #148" }],
+              ["security/high-critical-container-scan", { sha: "96b2c95236105250361c609e698bd3168ca1547c", pr: 149, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "HIGH and CRITICAL container scan threshold is included in PR #148" }],
+              ["test/mfa-challenge-lockout-regression", { sha: "44df420efe3aafa0a24d7cdffc6a2e26cea176de", pr: 150, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA challenge lockout tests are included in PR #148" }],
+              ["test/mfa-e2e-cleanup-hardening", { sha: "8b6350626cb68fb26185e3164af65bfda661e8c0", pr: 146, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "MFA browser E2E and cleanup hardening are included in PR #148" }],
+              ["test/tenant-isolation-regression", { sha: "d8bf0af4dc703404da673fb3c472a3c946b763c0", pr: 151, replacementPr: 148, replacementBranch: "audit/2026-11-27-followup", reason: "tenant-isolation regressions are included in consolidated MFA PR #148" }],
+              ["automation/ai-pr-reviewer", { sha: "80de5e139337a4a944a8ee0b949ac99799edbb84", pr: 161, retired: true, reason: "separate GitHub Models reviewer was closed by project decision; ChatGPT remains the sole reviewer" }]
+            ]);
+            const openPrByNumber = new Map(openPulls.map(pr => [pr.number, pr]));
+
             let deletedMerged = 0;
             let deletedSuperseded = 0;
             let deletedOrphan = 0;
@@ -140,6 +165,56 @@ jobs:
               }
             }
 
+            // Delete source refs only while the exact consolidated replacement PR
+            // remains open on the expected same-repository branch.
+            for (const [name, candidate] of supersededByOpenPR) {
+              if (openHeads.has(name)) {
+                core.info(`SKIP ${name}: source branch is itself used by an open PR`);
+                skipped++;
+                continue;
+              }
+              const requiredReplacements = candidate.retired ? [] : [
+                { number: candidate.replacementPr, branch: candidate.replacementBranch },
+                ...(candidate.alsoReplacementPRs || [])
+              ];
+              const missingReplacement = requiredReplacements.find(required => {
+                const replacementPR = openPrByNumber.get(required.number);
+                return !replacementPR || replacementPR.head.ref !== required.branch ||
+                  replacementPR.head.repo?.full_name !== repository;
+              });
+              if (missingReplacement) {
+                core.info(`SKIP ${name}: replacement PR #${missingReplacement.number} is not open on the expected branch`);
+                skipped++;
+                continue;
+              }
+              const sourcePr = closedPulls.find(pr =>
+                pr.number === candidate.pr && pr.state === "closed" && !pr.merged_at &&
+                pr.head.repo?.full_name === repository && pr.head.ref === name &&
+                pr.head.sha === candidate.sha
+              );
+              if (!sourcePr) {
+                core.info(`SKIP ${name}: closed, unmerged source PR provenance did not match allowlist`);
+                skipped++;
+                continue;
+              }
+              try {
+                const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${name}` });
+                if (current.data.object.sha !== candidate.sha) {
+                  core.info(`SKIP ${name}: source branch head changed since PR #${candidate.pr}`);
+                  skipped++;
+                  continue;
+                }
+                await github.rest.git.deleteRef({ owner, repo, ref: `heads/${name}` });
+                core.info(candidate.retired
+                  ? `DELETED ${name}: explicitly retired by project decision; ${candidate.reason}`
+                  : `DELETED ${name}: preserved by open PR #${candidate.replacementPr}; ${candidate.reason}`);
+                deletedSuperseded++;
+              } catch (error) {
+                if (error.status === 404) core.info(`SKIP ${name}: branch no longer exists`);
+                else { core.warning(`Could not delete ${name}: ${error.message}`); skipped++; }
+              }
+            }
+
             // One orphan ref was independently compared with main: zero commits ahead,
             // 27 behind, and no associated PR. Recheck all conditions at execution time.
             if (!openHeads.has(orphanBehindOnly.name) &&
@@ -178,5 +253,5 @@ jobs:
                 ["Skipped or changed", String(skipped)],
                 ["Open PR branches protected", String(openHeads.size)]
               ])
-              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged refs require an exact SHA and PR-number allowlist entry proving their behavior is in main. One unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
+              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. One unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
               .write();
