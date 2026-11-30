@@ -5,7 +5,6 @@ Run only inside the disposable CI API container after migrations:
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -128,11 +127,7 @@ def main_test() -> None:
     if not main.DATABASE_URL.startswith(("postgresql://", "postgresql+")):
         raise RuntimeError("MFA E2E script must run against PostgreSQL, never SQLite")
 
-    main.SECRET_KEY = "ci-only-mfa-e2e-secret-key-0123456789-abcdef"
-    raw_key = b"0123456789abcdef0123456789abcdef"
-    encoded_key = base64.urlsafe_b64encode(raw_key).decode("ascii").rstrip("=")
-    import os
-    os.environ["ECC_MFA_ENCRYPTION_KEY"] = encoded_key
+    # The API process and this test process share the same Compose environment key.
     keyring = MFAEncryptionKeyring.from_environment()
 
     suffix = uuid4().hex
