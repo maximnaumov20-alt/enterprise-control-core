@@ -44,7 +44,7 @@ All listed PRs are open and unmerged. CI results below are tied to the exact SHA
 | [#157](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/157) | Compatible Python dependency minimums | `a75e5ffd016f570d3ce32bcc0d3db9888e82c732` | ECC CI and Security Scan: success |
 | [#160](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/160) | Consolidated frontend/toolchain upgrade | `9f23d220a8d5fa44d7e2f83a6311131b629c18e8` | ECC CI and Security Scan: success |
 | [#161](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/161) | Automated AI PR reviewer | `80de5e139337a4a944a8ee0b949ac99799edbb84` | ECC CI and Security Scan: success; PR remains Draft and reviewer workflow activation is not yet proven |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Repository governance, README, roadmap, audit documentation and runbook discoverability | `95f7eae6a37aea7ec271bfde53699f73a4d3eb4f` | Security Scan: success; ECC CI: in progress on this exact SHA |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Repository governance, README, roadmap, audit documentation and runbook discoverability | Current PR head (see live checks) | Validation must pass on the latest head before merge; historical green runs on earlier SHAs are not current evidence |
 
 ### Queue decisions
 
