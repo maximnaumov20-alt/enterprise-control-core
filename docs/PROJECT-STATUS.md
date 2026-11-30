@@ -9,7 +9,7 @@
 
 - Default branch is `main`; the recorded main SHA is the squash merge of PR #205.
 - No open pull requests were returned by the repository's recent-PR query at this refresh. Verify GitHub before relying on this snapshot.
-- Branch inventory returned: `main` and `audit/2026-11-27-followup`. The latter is a preserved archive for closed PR #148, not an active development branch. It contains potentially useful legacy work and a migration that conflicts with the current migration chain; do not merge it wholesale.
+- Branch inventory after PR #207 included `main`, the preserved `audit/2026-11-27-followup` archive for closed PR #148, and the merged source branch `test/mfa-postgres-concurrency`. The archive contains potentially useful legacy work and a migration that conflicts with the current migration chain; do not merge it wholesale. The merged test branch is no longer active work; the available GitHub connector does not expose a branch-delete operation, so it remains pending safe cleanup.
 - Main protection was previously verified with PR-required flow, seven required checks, force-push/deletion restrictions and no bypass actors. Re-read the live ruleset before relying on that configuration.
 - Required checks previously identified: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
 
