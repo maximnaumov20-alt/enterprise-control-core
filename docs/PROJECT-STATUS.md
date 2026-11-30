@@ -2,58 +2,54 @@
 
 **Updated:** 2026-11-30  
 **Repository:** maximnaumov20-alt/enterprise-control-core  
-**Current main:** `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0` (PR #207)  
-**Latest status note:** [PostgreSQL MFA concurrency validation](audits/2026-11-30-post-pr-207-postgres-mfa-concurrency.md)
+**Current main:** `44684edab12706c8270055b9e1a2b320f19b9ddb` (PR #212)  
+**Latest status note:** [Audit hash-chain and encrypted restore validation](audits/2026-11-30-audit-integrity-and-backup-restore.md)
 
 ## Verified repository baseline
 
-- Default branch is `main`; the recorded main SHA is the squash merge of PR #207 (`70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`).
-- No open pull requests were returned by the repository's recent-PR query at this refresh. Verify GitHub before relying on this snapshot.
-- Branch inventory after PR #207 included `main`, the preserved `audit/2026-11-27-followup` archive for closed PR #148, and the merged source branch `test/mfa-postgres-concurrency`. The archive contains potentially useful legacy work and a migration that conflicts with the current migration chain; do not merge it wholesale. The merged test branch is no longer active work; the available GitHub connector does not expose a branch-delete operation, so it remains pending safe cleanup.
-- Main protection was previously verified with PR-required flow, seven required checks, force-push/deletion restrictions and no bypass actors. Re-read the live ruleset before relying on that configuration.
-- Required checks previously identified: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
+- PR #212 is merged. Its tenant-scoped SHA-256 audit hash-chain implementation and migration are in `main`.
+- PR #211 added a real PostgreSQL encrypted backup/restore drill using isolated temporary databases and synthetic data; it passed CI before merge.
+- PR #207 added PostgreSQL concurrency regressions for TOTP replay-counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement.
+- MFA enrollment, second-factor login, recovery-code lifecycle, account-scoped throttling, session invalidation and frontend controls are implemented. PostgreSQL MFA API end-to-end coverage was added in PR #209.
+- PR #148's archival branch remains intentionally preserved because it contains useful legacy work and a conflicting migration. Do not merge it wholesale.
+- Some merged source branches remain in the remote branch inventory. The available GitHub connector does not expose a branch-delete operation; no claim of cleanup is made.
+- The seven required CI/security checks are: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
 
-## Recent merged work
+## Recent security and operational work
 
-- **PRs #192–#195:** AES-256-GCM TOTP-secret encryption with tenant-bound associated data, RFC 6238 TOTP primitives, tenant-scoped credential schema and atomic replay-counter consumption.
-- **PR #197:** tenant-scoped login challenge and recovery-code schema, atomic challenge/recovery operations and bounded challenge lockout behavior.
-- **PR #198:** recovery-code generation, normalization, Argon2 hashing and verification primitives.
-- **PR #199:** status/security documentation refresh.
-- **PR #200:** tenant-scoped recovery-code issuance; only hashes are persisted and plaintext is returned once.
-- **PR #201:** recovery-code verification and atomic one-time consumption.
-- **PR #202:** account-scoped MFA throttling with Redis atomic counters and fail-closed shared-store behavior.
-- **PR #203:** MFA second-factor login integration; a session is not issued before successful second-factor verification.
-- **PR #204:** enrollment, confirmation, disablement and recovery-code regeneration API lifecycle, reauthentication and session revocation.
-- **PR #205:** frontend MFA security settings and recovery-code controls.
-- **PR #207:** PostgreSQL concurrency regression coverage for TOTP replay-counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement.
+- **PRs #192–#195:** encrypted TOTP secret storage, RFC 6238 primitives, tenant-scoped credentials and atomic replay-counter consumption.
+- **PRs #197–#205:** login challenges, recovery-code lifecycle, account-level MFA throttling, MFA enrollment/login API and frontend controls.
+- **PR #207:** PostgreSQL concurrency regression tests.
+- **PR #209:** PostgreSQL-backed MFA login API end-to-end scenarios, including no session before second-factor success, tenant isolation, replay rejection, recovery-code one-time use and account throttling.
+- **PR #210:** PostgreSQL backup encryption is required by default; plaintext opt-out is restricted to explicit synthetic development/test use.
+- **PR #211:** encrypted PostgreSQL backup/restore drill in CI, using isolated temporary source/target databases.
+- **PR #212:** tenant-scoped SHA-256 audit hash chains, historical-event backfill, serialized PostgreSQL writers and an administrator-only integrity verification endpoint.
 
-## MFA status
+## Audit integrity status
 
-The main implementation now includes the enrollment and login lifecycle, encrypted TOTP secret storage, atomic replay protection, tenant-scoped challenges, account-level throttling, recovery-code issuance and one-time consumption, session invalidation on sensitive MFA changes, and frontend controls.
+Audit events are chained independently per organization. Each event hash covers the normalized timestamp, actor, action, entity reference, details and previous event hash. Existing rows are backfilled by migration `0017_audit_event_hash_chain`. The integrity endpoint reports the first invalid event in the authenticated administrator's tenant.
 
-This is implementation status, not production certification. The following validation remains necessary:
+This is tamper-evident, not tamper-proof. A database owner or attacker with sufficient write privileges can rewrite the complete chain. Independent immutable anchoring of chain-head hashes is still required for stronger evidence. SQLite does not provide PostgreSQL-style row-level locking; concurrent multi-writer production use must be validated on the selected database engine.
 
-1. Expand full MFA end-to-end API integration tests against PostgreSQL for enabled/disabled users, challenge expiry/attempt limits, account throttling, recovery path, tenant isolation and the invariant that no session is issued before second-factor success.
-2. PostgreSQL concurrency smoke coverage now passes in CI for atomic TOTP replay-counter consumption, login-challenge consumption, recovery-code consumption and concurrent recovery-code replacement using row locking.
-3. Verify production key provisioning, rotation, backup and recovery procedures.
+## Remaining release risks
 
-## Remaining project risks
-
-- **Backups:** live S3 IAM/retention, immutable off-host copies, independent key escrow, restore drill and measured RPO/RTO are not confirmed. The backup script's optional encryption behavior needs production-hardening so an unencrypted backup cannot be mistaken for an acceptable production artifact.
-- **Audit maturity:** basic audit records exist, but storage is not tamper-evident and the security-event taxonomy is incomplete. Authentication failures without an authenticated actor need a safe system-event pattern; never record secrets, tokens or recovery codes.
-- **Deployment:** TLS termination, secrets management, network policy, monitoring, alerting, scheduling and incident procedures need environment-specific validation.
-- **Independent review:** no independent penetration test or external security assessment is confirmed.
-- **Architecture:** `backend/app/main.py` remains large and should be split incrementally with behavior-preserving tests.
-- **Licensing/IP:** no final software licence or legally reviewed commercial terms are published; third-party notices and provenance remain unfinished.
+- External immutable audit anchoring and controlled retention are not implemented.
+- Audit event taxonomy is incomplete, especially unauthenticated authentication failures and MFA challenge events. Never log passwords, TOTP secrets, tokens or recovery codes.
+- Live S3 IAM/retention, immutable off-host backup storage, independent key escrow, scheduled real-host operations and measured RPO/RTO are not confirmed. CI restore drills do not certify a production deployment.
+- Production key provisioning, rotation and recovery procedures need an operational runbook and rehearsal.
+- HTTPS edge configuration, secrets management, network policy, monitoring, alerting and incident procedures need environment-specific validation.
+- No independent penetration test or external security assessment is confirmed.
+- `backend/app/main.py` remains large; split incrementally with behavior-preserving tests.
+- Final software licence/IP terms and verified third-party notices/provenance remain unfinished.
 
 ## CI evidence
 
-PR #207 head `94366b975befa51c99500ae97ce737f88cc9dd65` passed all seven required checks before merge. ECC CI run [#815](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46409340707) and ECC Security Scan run [#625](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46409340765) both completed successfully. The PostgreSQL Compose smoke test, including all four MFA concurrency scenarios, passed. Optional `archive-recovery-evidence` was skipped and is not required. PR #207 was squash-merged as `70c61a6c52e142b093a24a76c1e9d43bdbeadfc0`.
+PR #212 head `85b2fe0428a00941224aab0a1314f3301dcdc0cc` passed all seven required checks before merge. [ECC CI run #837](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46413771817) and [ECC Security Scan #647](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46413771830) completed successfully. The optional `archive-recovery-evidence` job was skipped and is not required. PR #212 was squash-merged as `44684edab12706c8270055b9e1a2b320f19b9ddb`.
 
 ## Readiness
 
-No new numeric readiness percentage is assigned in this documentation-only refresh. Targeted PostgreSQL MFA concurrency validation now passes in CI; full MFA end-to-end validation, backup/restore acceptance, tamper-evident audit storage, independent security review, licensing and deployment hardening remain material release gates. ECC is not production-ready.
+No numeric readiness percentage is assigned here. MFA has meaningful PostgreSQL API and concurrency regression coverage, backup encryption defaults are hardened, and an encrypted restore drill runs in CI. External audit anchoring, operational backup acceptance, deployment hardening, independent security review and licensing remain release gates. ECC is not production-ready.
 
 ## Branch hygiene
 
-The PR #148 archive branch is intentionally retained for selective extraction only. The merged PR #207 source branch remains in the remote branch inventory because the available GitHub connector does not expose a branch-delete operation. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.
+The PR #148 archive branch is intentionally retained for selective extraction only. Merged source branches may remain remotely because the available GitHub connector does not expose a branch-delete operation. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.
