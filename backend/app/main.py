@@ -280,6 +280,42 @@ class MfaCredential(Base):
     )
 
 
+class MfaLoginChallenge(Base):
+    """Short-lived single-use MFA challenge; only a token hash is stored."""
+    __tablename__ = "mfa_login_challenges"
+    __table_args__ = (
+        ForeignKeyConstraint(["organization_id", "user_id"], ["users.organization_id", "users.id"], ondelete="CASCADE", name="fk_mfa_login_challenges_user_same_org"),
+        CheckConstraint("attempts >= 0 AND attempts <= 10", name="ck_mfa_login_challenges_attempts"),
+        CheckConstraint("length(token_hash) = 64", name="ck_mfa_login_challenges_token_hash"),
+        UniqueConstraint("token_hash", name="uq_mfa_login_challenges_token_hash"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    organization_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class MfaRecoveryCode(Base):
+    """One-time recovery-code verifier; plaintext codes are never persisted."""
+    __tablename__ = "mfa_recovery_codes"
+    __table_args__ = (
+        ForeignKeyConstraint(["organization_id", "user_id"], ["users.organization_id", "users.id"], ondelete="CASCADE", name="fk_mfa_recovery_codes_user_same_org"),
+        CheckConstraint("length(code_hash) >= 20", name="ck_mfa_recovery_codes_hash_length"),
+        UniqueConstraint("organization_id", "user_id", "code_hash", name="uq_mfa_recovery_codes_user_hash"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    organization_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    code_hash: Mapped[str] = mapped_column(String(512), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
     __table_args__ = (
