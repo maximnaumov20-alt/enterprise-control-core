@@ -15,7 +15,8 @@ The active ruleset currently enforces:
 - required status checks, with branches required to be up to date;
 - branch deletion blocked;
 - non-fast-forward updates (force pushes) blocked;
-- no bypass actors;\n- extra approval for unattributed changes remains enabled.
+- no bypass actors;
+- extra approval for unattributed changes remains enabled.
 
 The seven required status checks are:
 
