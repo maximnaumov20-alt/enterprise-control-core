@@ -81,7 +81,7 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 | [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | MFA, auth hardening и audit stack | Latest head checks running; previous head checks passed |
 | [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Session ownership/revocation tests | CI/Security success; открыт |
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP и browser response headers | CI/Security success; открыт |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Latest head ECC CI/Security: success; 3 commits behind main |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Previous head ECC CI/Security: success; latest audit-document update checks running; 3 commits behind main |
 
 Последний head PR #136 `3b30809acd12977838d63ad25f7a57a9dc807587` прошёл ECC CI и Security Scan. Все 9 открытых PR сейчас отстают от main на 3 коммита; правила репозитория требуют актуальности ветки, поэтому их нельзя объединять до безопасного обновления и повторного прохождения обязательных проверок. PR #136 содержит 30 commits ahead, PR #148 — 143 commits ahead относительно main; оба требуют контролируемой интеграции.
 
