@@ -587,6 +587,23 @@ def test_account_login_rate_limit_applies_across_client_ips(client: TestClient) 
     assert int(blocked.headers["Retry-After"]) > 0
 
 
+def test_account_login_rate_limit_fails_closed_when_store_errors(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class UnavailableLimiter:
+        def check(self, key: str) -> int | None:
+            raise RuntimeError("simulated Redis outage")
+
+    monkeypatch.setattr(main, "login_account_rate_limiter", UnavailableLimiter())
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "wrong-password"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Authentication temporarily unavailable"
+
+
 def test_account_login_rate_limit_uses_hmac_key_not_raw_username(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
