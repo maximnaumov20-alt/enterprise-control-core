@@ -51,8 +51,6 @@ alembic upgrade head
 
 # macOS/Linux: generate a signing key and set the initial admin credentials.
 export ECC_SECRET_KEY="$(openssl rand -hex 32)"
-# Required by the MFA-capable application startup; keep this key backed up separately.
-export ECC_MFA_ENCRYPTION_KEY="$(openssl rand -hex 32)"
 export ECC_ADMIN_EMAIL="admin@example.com"
 export ECC_ADMIN_PASSWORD="replace-with-a-unique-password-of-at-least-12-characters"
 export ECC_ORGANIZATION_NAME="Example Organization"
@@ -61,7 +59,9 @@ python -m app.create_admin
 uvicorn app.main:app --reload
 ```
 
-On Windows PowerShell, set the same variables with `$env:NAME="value"` before running `python -m app.create_admin` and Uvicorn. Also set `$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $env:ECC_MFA_ENCRYPTION_KEY = ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()`. Back up this key securely: losing it can make previously encrypted MFA secrets unrecoverable. Keep the same key across restarts and upgrades; key rotation must preserve access to the previous key until existing secrets are re-encrypted or retired. Keep the signing key and administrator password private. The administrator bootstrap command is safe to rerun for an existing email; it does not reset the password.
+On Windows PowerShell, set the same variables with `$env:NAME="value"` before running `python -m app.create_admin` and Uvicorn.
+
+The current `main` branch does not require an MFA encryption key. When testing the MFA implementation in [PR #148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148), or after that implementation is merged, also set `ECC_MFA_ENCRYPTION_KEY` to a separate random 32-byte key (64 hexadecimal characters). On macOS/Linux: `export ECC_MFA_ENCRYPTION_KEY="$(openssl rand -hex 32)"`. On Windows PowerShell: `$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $env:ECC_MFA_ENCRYPTION_KEY = ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()`. Back up this key securely: losing it can make previously encrypted MFA secrets unrecoverable. Keep it stable across restarts and upgrades; rotation must preserve access to the previous key until stored secrets have been re-encrypted or retired. Keep the signing key and administrator password private. The administrator bootstrap command is safe to rerun for an existing email; it does not reset the password.
 
 The API will be available at http://127.0.0.1:8000 and interactive documentation at http://127.0.0.1:8000/docs.
 
