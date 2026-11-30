@@ -71,11 +71,6 @@ The following changes are already in `main` and must not be tracked as pending P
 See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-integration audit](audits/2026-11-30-post-integration-refresh.md) for the verified baseline. Older full audits are historical snapshots; their commit hashes and PR inventories are not current.
 
 
-## Current-main integration notes (2026-11-30, PR #198)
-
-- PR #198 merged recovery-code generation, normalization, Argon2 hashing and verification primitives into main. It does not issue codes, persist hashes, consume records or alter login/session behavior.
-- CI run #792 and Security Scan #602 passed all seven required checks; the optional archive-recovery-evidence job was skipped.
-- Remaining MFA work is lifecycle integration and enforcement, not another isolated crypto helper.
 
 
 ## Current-main integration notes (2026-11-30, PRs #199–#205)
