@@ -2981,10 +2981,12 @@ def test_password_change_audit_integrity_error_rolls_back_credentials(
         event["id"] for event in client.get("/api/v1/audit-events").json()
     }
 
+    original_record_audit = main.record_audit
+
     def fail_password_audit(session, user, action, entity_type, entity_id, details=None):
         if action == "user.password_changed":
             raise IntegrityError("audit insert", {}, Exception("simulated integrity conflict"))
-        raise AssertionError(f"Unexpected audit action: {action}")
+        return original_record_audit(session, user, action, entity_type, entity_id, details)
 
     monkeypatch.setattr(main, "record_audit", fail_password_audit)
     response = client.post(
@@ -3011,9 +3013,13 @@ def test_password_change_audit_integrity_error_rolls_back_credentials(
         data={"username": "admin.a@example.com", "password": "replacement-password-456"},
     )
     assert new_login.status_code == 401
+    events_after_login = client.get("/api/v1/audit-events").json()
     assert {
-        event["id"] for event in client.get("/api/v1/audit-events").json()
+        event["id"] for event in events_after_login
+        if event["action"] != "auth.login_succeeded"
     } == existing_audit_ids
+    assert any(event["action"] == "auth.login_succeeded" for event in events_after_login)
+    assert not any(event["action"] == "user.password_changed" for event in events_after_login)
 
 
 def test_asset_delete_audit_integrity_error_rolls_back_asset(
