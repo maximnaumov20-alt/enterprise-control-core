@@ -84,15 +84,29 @@ class BackupPostgresTests(unittest.TestCase):
             check=False,
         )
 
-    def test_publishes_verified_plaintext_archive_with_restricted_permissions(self) -> None:
+    def test_refuses_plaintext_backup_by_default(self) -> None:
+        result = self.run_backup()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Plaintext backups are disabled", result.stderr)
+        self.assertFalse(self.backups.exists())
+
+    def test_publishes_plaintext_only_with_explicit_development_opt_out(self) -> None:
+        self.env["ECC_BACKUP_ALLOW_UNENCRYPTED"] = "true"
         result = self.run_backup()
         self.assertEqual(result.returncode, 0, result.stderr)
         files = list(self.backups.glob("ecc-postgres-*.dump"))
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0].read_bytes(), ARCHIVE)
         self.assertEqual(files[0].stat().st_mode & 0o777, 0o600)
-        self.assertIn("not encrypted", result.stderr)
+        self.assertIn("Never use ECC_BACKUP_ALLOW_UNENCRYPTED=true", result.stderr)
         self.assertFalse(list(self.backups.glob("*.partial")))
+
+    def test_rejects_invalid_plaintext_opt_out_value(self) -> None:
+        self.env["ECC_BACKUP_ALLOW_UNENCRYPTED"] = "yes"
+        result = self.run_backup()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("must be 'true' or 'false'", result.stderr)
+        self.assertFalse(self.backups.exists())
 
     def test_publishes_encrypted_archive_and_removes_plaintext(self) -> None:
         self.env["ECC_BACKUP_AGE_RECIPIENT"] = "age1fixture"
@@ -106,6 +120,7 @@ class BackupPostgresTests(unittest.TestCase):
         self.assertFalse(list(self.backups.glob("*.partial")))
 
     def test_rejects_empty_dump(self) -> None:
+        self.env["ECC_BACKUP_ALLOW_UNENCRYPTED"] = "true"
         self.env["FAKE_DUMP_MODE"] = "empty"
         result = self.run_backup()
         self.assertNotEqual(result.returncode, 0)
@@ -113,6 +128,7 @@ class BackupPostgresTests(unittest.TestCase):
         self.assertFalse(list(self.backups.glob("ecc-postgres-*")))
 
     def test_rejects_invalid_archive_before_publication(self) -> None:
+        self.env["ECC_BACKUP_ALLOW_UNENCRYPTED"] = "true"
         self.env["FAKE_RESTORE_LIST_FAIL"] = "1"
         result = self.run_backup()
         self.assertNotEqual(result.returncode, 0)

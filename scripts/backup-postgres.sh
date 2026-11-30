@@ -6,9 +6,20 @@ umask 077
 BACKUP_DIR="${ECC_BACKUP_DIR:-./backups/postgres}"
 RETENTION_DAYS="${ECC_BACKUP_RETENTION_DAYS:-14}"
 AGE_RECIPIENT="${ECC_BACKUP_AGE_RECIPIENT:-}"
+ALLOW_UNENCRYPTED="${ECC_BACKUP_ALLOW_UNENCRYPTED:-false}"
 
 if ! [[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]] || (( RETENTION_DAYS < 1 )); then
   echo "ECC_BACKUP_RETENTION_DAYS must be a positive integer." >&2
+  exit 2
+fi
+
+if [[ "$ALLOW_UNENCRYPTED" != "true" && "$ALLOW_UNENCRYPTED" != "false" ]]; then
+  echo "ECC_BACKUP_ALLOW_UNENCRYPTED must be 'true' or 'false'." >&2
+  exit 2
+fi
+
+if [[ -z "$AGE_RECIPIENT" && "$ALLOW_UNENCRYPTED" != "true" ]]; then
+  echo "ECC_BACKUP_AGE_RECIPIENT is required. Plaintext backups are disabled; the explicit ECC_BACKUP_ALLOW_UNENCRYPTED=true opt-out is for isolated development/test data only." >&2
   exit 2
 fi
 
@@ -55,7 +66,7 @@ else
   mv "$temporary_file" "$base_file"
   chmod 600 "$base_file"
   published_file="$base_file"
-  echo "WARNING: backup is not encrypted. Set ECC_BACKUP_AGE_RECIPIENT to enable age encryption." >&2
+  echo "WARNING: explicit development/test opt-out created an unencrypted backup. Never use ECC_BACKUP_ALLOW_UNENCRYPTED=true with real or production data." >&2
 fi
 
 find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'ecc-postgres-*.dump' -o -name 'ecc-postgres-*.dump.age' \) -mtime "+$RETENTION_DAYS" -delete
