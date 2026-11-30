@@ -80,9 +80,9 @@ PR #148 большой: 45 файлов, около 3,980 добавлений; 
 | [#148](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/148) | MFA, auth hardening и audit stack | CI/Security/E2E/PostgreSQL concurrency success; открыт |
 | [#138](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/138) | Session ownership/revocation tests | CI/Security success; открыт |
 | [#137](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/137) | CSP и browser response headers | CI/Security success; открыт |
-| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | CI/Security success; открыт |
+| [#136](https://github.com/maximnaumov20-alt/enterprise-control-core/pull/136) | Governance, roadmap и аудит-документация | Предыдущий head: success; текущий head после добавления аудита: проверки выполняются |
 
-У большинства PR кроме #164 база отстаёт от текущего main на два коммита. При строгом требовании актуальности ветки перед merge их нужно обновить и повторно проверить. PR #148 особенно требует контроля объёма изменений и совместимости.
+После добавления этого аудита PR #136 получил новый head `840ebe8632da6d652fcb924aae0cb50f54e88253`; его ECC CI и Security Scan запущены и на момент фиксации ещё выполняются. Предыдущий head PR #136 проходил оба workflow успешно. У большинства остальных PR кроме #164 база отстаёт от текущего main на два коммита. При строгом требовании актуальности ветки перед merge их нужно обновить и повторно проверить. PR #148 особенно требует контроля объёма изменений и совместимости.
 
 ## 6. Frontend и пользовательские сценарии
 
