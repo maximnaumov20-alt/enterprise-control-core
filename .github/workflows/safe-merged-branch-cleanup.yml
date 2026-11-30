@@ -98,6 +98,21 @@ jobs:
               sha: "b60b9aec0bd7b31b1ab97b9b95a74affb8650161"
             };
 
+            // Explicitly reviewed automation-only refs with no active PR. Each entry
+            // requires an exact SHA and an exact changed-file set before deletion.
+            const supersededAutomationOrphans = new Map([
+              ["automation/frontend-lockfile", {
+                sha: "223d061f50c144b766fae524e606dbfc78a8583b",
+                expectedFiles: ["frontend/package-lock.json"],
+                reason: "bootstrap lockfile workflow is retired; current package-lock is committed and required CI uses npm ci"
+              }],
+              ["automation/update-python-dependency-locks", {
+                sha: "96959b3819178411250d4e6a83d9e64752f10aca",
+                expectedFiles: ["backend/requirements-dev.lock", "backend/requirements-runtime.lock"],
+                reason: "old generated lock metadata is superseded by current lockfiles and deterministic lock verification"
+              }]
+            ]);
+
             // Closed/unmerged source branches whose changes have been ported into
             // a still-open consolidated replacement PR. Keep the source until the
             // replacement PR is confirmed open on the expected branch.
@@ -120,6 +135,7 @@ jobs:
             let deletedMerged = 0;
             let deletedSuperseded = 0;
             let deletedOrphan = 0;
+            let deletedAutomationOrphan = 0;
             let skipped = 0;
             for (const [name, candidate] of candidates) {
               try {
@@ -254,6 +270,65 @@ jobs:
               }
             }
 
+
+            // Remove explicitly reviewed automation refs only when their exact head,
+            // no-open-PR status, PR history and changed-file set all still match.
+            const changedOnPush = new Set([
+              ...(github.event.head_commit?.added || []),
+              ...(github.event.head_commit?.modified || []),
+              ...(github.event.head_commit?.removed || [])
+            ]);
+            const pythonLockInputsChanged = [
+              "backend/requirements-runtime.in",
+              "backend/requirements-dev.in"
+            ].some(path => changedOnPush.has(path));
+
+            for (const [name, candidate] of supersededAutomationOrphans) {
+              if (name === "automation/update-python-dependency-locks" && pythonLockInputsChanged) {
+                core.info(`SKIP ${name}: Python dependency inputs changed in this push; lock generator may be updating it`);
+                skipped++;
+                continue;
+              }
+              if (openHeads.has(name)) {
+                core.info(`SKIP ${name}: branch is used by an open PR`);
+                skipped++;
+                continue;
+              }
+              const history = closedPulls.filter(pr =>
+                pr.head.repo?.full_name === repository && pr.head.ref === name
+              );
+              if (history.some(pr => !pr.merged_at)) {
+                core.info(`SKIP ${name}: an unmerged closed PR still references this branch`);
+                skipped++;
+                continue;
+              }
+              try {
+                const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${name}` });
+                if (current.data.object.sha !== candidate.sha) {
+                  core.info(`SKIP ${name}: branch head changed since review`);
+                  skipped++;
+                  continue;
+                }
+                const comparison = await github.rest.repos.compareCommits({
+                  owner, repo, base: defaultBranch, head: name
+                });
+                const actualFiles = (comparison.data.files || []).map(file => file.filename).sort();
+                const expectedFiles = [...candidate.expectedFiles].sort();
+                if (comparison.data.ahead_by !== 1 ||
+                    JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
+                  core.info(`SKIP ${name}: unexpected ancestry or changed-file set`);
+                  skipped++;
+                  continue;
+                }
+                await github.rest.git.deleteRef({ owner, repo, ref: `heads/${name}` });
+                core.info(`DELETED ${name}: exact reviewed automation orphan; ${candidate.reason}`);
+                deletedAutomationOrphan++;
+              } catch (error) {
+                if (error.status === 404) core.info(`SKIP ${name}: branch no longer exists`);
+                else { core.warning(`Could not verify automation orphan ${name}: ${error.message}`); skipped++; }
+              }
+            }
+
             core.summary
               .addHeading("Safe merged branch cleanup")
               .addTable([
@@ -261,8 +336,9 @@ jobs:
                 ["Merged PR branches deleted", String(deletedMerged)],
                 ["Verified superseded branches deleted", String(deletedSuperseded)],
                 ["Unassociated behind-only branches deleted", String(deletedOrphan)],
+                ["Reviewed automation-only orphan branches deleted", String(deletedAutomationOrphan)],
                 ["Skipped or changed", String(skipped)],
                 ["Open PR branches protected", String(openHeads.size)]
               ])
-              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. One unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
+              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged source refs require an exact SHA and closed-PR provenance plus either a still-open replacement PR on its expected branch or an explicit project-retirement allowlist entry. Automation-only orphan refs require an exact SHA, no active or unmerged PR, exactly one commit ahead, and an exact changed-file allowlist. One legacy unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
               .write();

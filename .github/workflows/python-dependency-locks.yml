@@ -11,7 +11,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   compile:
@@ -40,6 +39,8 @@ jobs:
           pip-compile --resolver=backtracking --generate-hashes --output-file=backend/requirements-dev.lock backend/requirements-dev.in
 
       - name: Create or update dependency-lock pull request
+        id: create_or_update_pr
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -58,3 +59,7 @@ jobs:
           add-paths: |
             backend/requirements-runtime.lock
             backend/requirements-dev.lock
+      - name: Explain manual PR handoff when repository settings block Actions PR creation
+        if: steps.create_or_update_pr.outcome == 'failure'
+        run: |
+          echo "::warning::Lockfiles were generated and pushed to automation/update-python-dependency-locks, but repository settings prevent GITHUB_TOKEN from creating pull requests. The branch is ready for a maintainer-created PR."
