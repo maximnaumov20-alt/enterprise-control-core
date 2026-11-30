@@ -120,6 +120,7 @@ class BackupPostgresTests(unittest.TestCase):
         self.assertFalse(list(self.backups.glob("*.partial")))
 
     def test_rejects_empty_dump(self) -> None:
+        self.env["ECC_BACKUP_ALLOW_UNENCRYPTED"] = "true"
         self.env["FAKE_DUMP_MODE"] = "empty"
         result = self.run_backup()
         self.assertNotEqual(result.returncode, 0)
@@ -127,6 +128,7 @@ class BackupPostgresTests(unittest.TestCase):
         self.assertFalse(list(self.backups.glob("ecc-postgres-*")))
 
     def test_rejects_invalid_archive_before_publication(self) -> None:
+        self.env["ECC_BACKUP_ALLOW_UNENCRYPTED"] = "true"
         self.env["FAKE_RESTORE_LIST_FAIL"] = "1"
         result = self.run_backup()
         self.assertNotEqual(result.returncode, 0)
