@@ -192,6 +192,9 @@ jobs:
           # Run MFA row-lock and conditional-update races against the real PostgreSQL service.
           docker compose cp scripts/tests/test_mfa_postgres_concurrency.py api:/tmp/test_mfa_postgres_concurrency.py
           docker compose exec -T -e PYTHONPATH=/app api python /tmp/test_mfa_postgres_concurrency.py
+          # Exercise the complete MFA login API flow against the same disposable PostgreSQL database.
+          docker compose cp scripts/tests/test_mfa_postgres_login_e2e.py api:/tmp/test_mfa_postgres_login_e2e.py
+          docker compose exec -T -e PYTHONPATH=/app api python /tmp/test_mfa_postgres_login_e2e.py
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://localhost:5173/health; then
               break
