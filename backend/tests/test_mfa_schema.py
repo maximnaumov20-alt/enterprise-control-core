@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.main import Base, MfaCredential, Organization, User, UserRole
+from app.main import Base, MfaCredential, MfaLoginChallenge, MfaRecoveryCode, Organization, User, UserRole
 
 
 @pytest.fixture()
@@ -131,6 +131,51 @@ def test_invalid_enrollment_or_replay_counter_states_are_rejected(
             last_used_counter=last_used_counter,
         )
     )
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+
+
+def test_challenge_and_recovery_records_are_tenant_scoped(database):
+    session, org_a, org_b, user = database
+    now = datetime.now(timezone.utc)
+    session.add_all([
+        MfaLoginChallenge(id="challenge-a", organization_id=org_a.id, user_id=user.id, token_hash="a" * 64, expires_at=now + timedelta(minutes=5)),
+        MfaRecoveryCode(organization_id=org_a.id, user_id=user.id, code_hash="argon2id$" + "x" * 40),
+    ])
+    session.commit()
+    assert session.query(MfaLoginChallenge).one().attempts == 0
+    assert session.query(MfaRecoveryCode).one().consumed_at is None
+
+    session.add(MfaLoginChallenge(id="challenge-b", organization_id=org_b.id, user_id=user.id, token_hash="b" * 64, expires_at=now + timedelta(minutes=5)))
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+    session.add(MfaRecoveryCode(organization_id=org_b.id, user_id=user.id, code_hash="argon2id$" + "y" * 40))
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+
+def test_challenge_rejects_invalid_attempt_count_and_token_hash(database):
+    session, org_a, _org_b, user = database
+    now = datetime.now(timezone.utc)
+    for challenge_id, token_hash, attempts in [("bad-attempts", "c" * 64, 11), ("bad-hash", "short", 0)]:
+        session.add(MfaLoginChallenge(id=challenge_id, organization_id=org_a.id, user_id=user.id, token_hash=token_hash, attempts=attempts, expires_at=now + timedelta(minutes=5)))
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+
+
+def test_recovery_code_hash_is_unique_per_user(database):
+    session, org_a, _org_b, user = database
+    code_hash = "argon2id$" + "z" * 40
+    session.add_all([
+        MfaRecoveryCode(organization_id=org_a.id, user_id=user.id, code_hash=code_hash),
+        MfaRecoveryCode(organization_id=org_a.id, user_id=user.id, code_hash=code_hash),
+    ])
     with pytest.raises(IntegrityError):
         session.commit()
     session.rollback()
