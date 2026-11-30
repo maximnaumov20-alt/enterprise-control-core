@@ -248,9 +248,9 @@ The following were not verified and must not be represented as completed:
 
 ## Recommended order of work
 
-1. Correct `docs/DATABASE.md` backup instructions and refresh stale project status/roadmap metadata.
-2. Complete PR #222 review under repository rules; add the remaining MFA transaction rollback tests.
-3. Add account-level password-login throttling and require shared Redis in documented multi-worker production configuration.
+1. Complete PR #222 review under repository rules; consider an API/dependency-level MFA rollback test if request-boundary rollback is the intended guarantee.
+2. Obtain independent review of PR #223, including the account limiter's failure-only accounting, and wait for checks on its latest head.
+3. Validate account throttling under controlled multi-worker concurrency and assess the 20-failures/300-seconds account lockout trade-off.
 4. Establish private vulnerability disclosure and resolve the licence/IP model.
 5. Pin images/actions and strengthen vulnerability and licence/provenance gates.
 6. Implement independent audit-chain anchoring and scalable integrity verification.
