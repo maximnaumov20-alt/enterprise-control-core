@@ -27,7 +27,6 @@ from app.main import (
     SessionLocal,
     User,
     UserRole,
-    app,
     password_hash,
 )
 from app.mfa import generate_totp_secret, totp_code, verify_totp
