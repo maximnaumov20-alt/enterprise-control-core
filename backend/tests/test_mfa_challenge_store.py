@@ -73,7 +73,7 @@ def test_failed_challenge_attempts_are_counted_and_locked_atomically(database):
     session.commit()
     session.refresh(challenge)
     assert challenge.attempts == MAX_CHALLENGE_ATTEMPTS
-    assert challenge.locked_until == now + timedelta(seconds=MAX_CHALLENGE_ATTEMPTS - 1 + CHALLENGE_LOCK_SECONDS)
+    assert challenge.locked_until.replace(tzinfo=timezone.utc) == now + timedelta(seconds=MAX_CHALLENGE_ATTEMPTS - 1 + CHALLENGE_LOCK_SECONDS)
     assert not record_challenge_failure(
         session,
         organization_id=org.id,
