@@ -2,17 +2,18 @@
 
 **Updated:** 2026-11-30  
 **Repository:** maximnaumov20-alt/enterprise-control-core  
-**Current main:** 99f74a8077c9c17512ba4108da46c7a05f5ffa1c  
-**Latest focused audit:** [MFA foundation integration refresh](audits/2026-11-30-mfa-foundation-in-main.md)
+**Current main at this documentation refresh:** `070a537c81847c9cba9d1bc3c08b86c34dc1b703` (PR #198)  
+**Latest focused audit:** [Post-PR #198 status refresh](audits/2026-11-30-post-pr-198-status-refresh.md)
 
 ## Verified repository baseline
 
-- Default branch is `main`; latest verified commit is `99f74a8077c9c17512ba4108da46c7a05f5ffa1c` (PR #195).
-- Open pull requests: **0**.
-- Branch inventory: **2** refs, `main` and `audit/2026-11-27-followup`. The latter is a preserved archive for closed PR #148, not an active development branch. It is intentionally retained because it contains potentially useful legacy work that must be selectively reviewed before any deletion.
+- Default branch is `main`; latest verified commit is `070a537c81847c9cba9d1bc3c08b86c34dc1b703` (squash merge of PR #198).
+- Open pull requests: **0 at the time of this refresh**; verify GitHub before relying on this snapshot.
+- Branch inventory before cleanup: `main`, `security/mfa-recovery-code-verifier` (merged PR #198), and `audit/2026-11-27-followup` (preserved archive). The latter is a preserved archive for closed PR #148, not an active development branch. It is intentionally retained because it contains potentially useful legacy work that must be selectively reviewed before any deletion.
 - Main protection ruleset **Protect main** (ID 28054326) was previously verified: PR required, zero approving reviews for the single-maintainer workflow, stale approvals dismissed, review threads resolved, seven required checks, force-push and branch deletion blocked, no bypass actors.
 - Required checks: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
-- PR #195 was merged only after the seven required checks passed on its final head SHA. Merge commit: [99f74a8](https://github.com/maximnaumov20-alt/enterprise-control-core/commit/99f74a8077c9c17512ba4108da46c7a05f5ffa1c).
+- PR #195 was merged after its seven required checks passed. Merge commit: [99f74a8](https://github.com/maximnaumov20-alt/enterprise-control-core/commit/99f74a8077c9c17512ba4108da46c7a05f5ffa1c).
+- **PR #198:** recovery-code generation, normalization, Argon2 hashing and verification primitives were merged after all seven required checks passed on head `2143fdeab63695f46da31de6503bf8ac1bb27544`. Merge commit: [070a537](https://github.com/maximnaumov20-alt/enterprise-control-core/commit/070a537c81847c9cba9d1bc3c08b86c34dc1b703). CI run [#792](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46394763038); Security Scan [#602](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46394763028). The optional `archive-recovery-evidence` job was skipped, not required.
 
 ## Recent security foundation merged to main
 
@@ -22,7 +23,7 @@
 - **PR #195:** atomic pending-credential confirmation and monotonic TOTP counter consumption to reject replay.
 - Migration `0014_mfa_credentials` is the current migration after `0013_auth_sessions`. Do not reintroduce the conflicting legacy `0014_mfa_lifecycle` migration from archived PR #148.
 
-These are security building blocks, **not a complete or enabled MFA user journey**. MFA enrollment endpoints, login challenge integration, one-time recovery codes, user-facing UI, operational key provisioning/rotation and controlled rollout are still outstanding. Do not claim that MFA is fully available to users.
+These are security building blocks, **not a complete or enabled MFA user journey**. MFA enrollment endpoints, login challenge integration, recovery-code issuance/persistence/one-time consumption, user-facing UI, operational key provisioning/rotation and controlled rollout are still outstanding. PR #198 supplies only isolated generation/hash/verification primitives. Do not claim that MFA is fully available to users.
 
 ## Main product capabilities
 
@@ -52,4 +53,4 @@ The previous **55%** commercial-MVP estimate is not being carried forward as a f
 
 ## Branch hygiene
 
-The exact-SHA cleanup workflow is intended to remove merged and explicitly superseded branches only when PR provenance, expected branch head and replacement/main evidence match. It preserves open PR heads and changed refs. There are currently no open PRs. The remaining non-main branch is an archive for PR #148; do not merge it wholesale or delete it before its useful changes have been reviewed and safely extracted.
+The exact-SHA cleanup workflow is intended to remove merged and explicitly superseded branches only when PR provenance, expected branch head and replacement/main evidence match. It preserves open PR heads and changed refs. PR #198 is merged. Its source branch may be deleted only after checking the exact remote head and confirming no open PR or other references depend on it. The remaining legacy archive branch for PR #148 must not be merged wholesale or deleted before its useful changes have been reviewed and safely extracted.
