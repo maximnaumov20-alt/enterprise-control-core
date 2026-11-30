@@ -111,6 +111,35 @@ class LoginRateLimiter:
                 return max(int(expires_at - now + 0.999), 1)
         return None
 
+    def is_limited(self, key: str) -> int | None:
+        """Check the account failure bucket without consuming an attempt."""
+        if self.redis_client is not None:
+            count, ttl = self.redis_client.eval(
+                """
+                local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+                return {count, redis.call('TTL', KEYS[1])}
+                """,
+                1, key,
+            )
+            return max(int(ttl), 1) if int(count) >= self.max_attempts else None
+
+        now = time.monotonic()
+        with self._lock:
+            bucket = self._buckets.get(key)
+            if bucket is None:
+                return None
+            count, expires_at = bucket
+            if now >= expires_at:
+                self._buckets.pop(key, None)
+                return None
+            if count >= self.max_attempts:
+                return max(int(expires_at - now + 0.999), 1)
+        return None
+
+    def record_failure(self, key: str) -> int | None:
+        """Consume one failed-authentication attempt in the fixed window."""
+        return self.check(key)
+
 
 redis_url = os.getenv("REDIS_URL")
 redis_client = Redis.from_url(redis_url, decode_responses=True) if redis_url else None
@@ -1072,7 +1101,7 @@ def login(
         SECRET_KEY.encode("utf-8"), normalized_username.encode("utf-8"), hashlib.sha256
     ).hexdigest()
     try:
-        account_retry_after = login_account_rate_limiter.check(
+        account_retry_after = login_account_rate_limiter.is_limited(
             f"ecc:auth:account:{account_key}"
         )
     except Exception:
@@ -1086,6 +1115,10 @@ def login(
 
     user = session.scalar(select(User).where(User.email == normalized_username))
     if user is None or not user.is_active or not password_hash.verify(form.password, user.password_hash):
+        try:
+            login_account_rate_limiter.record_failure(f"ecc:auth:account:{account_key}")
+        except Exception:
+            raise HTTPException(status_code=503, detail="Authentication temporarily unavailable")
         # Only a resolved tenant account can receive a tenant-scoped event.
         # Unknown usernames and client IPs are deliberately not persisted here.
         if user is not None:
