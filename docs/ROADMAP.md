@@ -40,12 +40,16 @@
 
 Commercial functionality must not be represented as implemented until it exists, is tested and documented.
 
-## Current-main integration notes (2026-11-30)
+## Current-main integration notes (2026-12-01)
 
 - PR #207 added PostgreSQL concurrency regression coverage for MFA persistence.
 - PR #209 added PostgreSQL-backed MFA login API end-to-end tests.
 - PR #210 hardened PostgreSQL backup encryption defaults.
 - PR #211 added a real encrypted PostgreSQL backup/restore CI drill.
 - PR #212 added tenant-scoped SHA-256 audit hash chaining and integrity verification.
+- PR #213 documented the audit-chain and encrypted restore behavior.
+- PR #214 added password-authentication audit events.
+- PR #215 added user role and activation audit events.
+- PR #216 persisted active-session revocation on password change and user deactivation.
 
-See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-PR #212 audit note](audits/2026-11-30-audit-integrity-and-backup-restore.md) for the verified status and remaining limitations.
+PRs #222 and #223 are open and are not part of `main`. See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-01 full audit](audits/2026-12-01-full-audit.md) for the verified baseline and remaining limitations.
