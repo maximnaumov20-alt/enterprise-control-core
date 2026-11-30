@@ -8,6 +8,7 @@ ECC is an early-development project. Authentication, role checks, organization-s
 
 - Passwords are hashed with Argon2 through pwdlib; plaintext passwords are never stored.
 - API access uses short-lived signed bearer tokens. The signing key is supplied through `ECC_SECRET_KEY`; the API refuses authentication when it is missing. Keys shorter than 32 bytes are rejected.
+- MFA TOTP secrets are encrypted with AES-256-GCM using the separate `ECC_MFA_ENCRYPTION_KEY` (32-byte base64url). Docker Compose requires this key and passes it only to the API container; keep it outside source control, back it up separately from the database, and use `ECC_MFA_ENCRYPTION_KEY_PREVIOUS` during controlled key rotation.
 - A per-user `token_version` claim is checked on authenticated requests. Changing a password or changing a user's active state increments the stored version and invalidates that user's previously issued access tokens.
 - The API container runs as a non-root user, has a health check and is not published directly to the host in the Compose deployment; browser traffic reaches it through the Nginx gateway. The frontend gateway binds to `127.0.0.1` by default, so it is not directly exposed to external interfaces unless an operator explicitly changes the bind address.
 - The production frontend is served by Nginx with a same-origin API reverse proxy and baseline content-type, frame, referrer and content-security-policy headers.
