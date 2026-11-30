@@ -482,6 +482,44 @@ def test_password_login_returns_bearer_token(client: TestClient) -> None:
     assert response.json()["token_type"] == "bearer"
     assert response.json()["expires_in"] == 1200
 
+    with app.state.test_session_factory() as session:
+        event = session.scalar(select(AuditEvent).where(AuditEvent.action == "auth.login_succeeded"))
+        assert event is not None
+        assert event.organization_id == 1
+        assert event.actor_user_id == 1
+        assert event.entity_type == "auth_session"
+
+
+def test_failed_password_login_records_tenant_event_without_secrets(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "wrong-sensitive-password"},
+    )
+    assert response.status_code == 401
+
+    with app.state.test_session_factory() as session:
+        event = session.scalar(select(AuditEvent).where(AuditEvent.action == "auth.login_failed"))
+        assert event is not None
+        assert event.organization_id == 1
+        assert event.actor_user_id is None
+        assert event.entity_type == "user"
+        assert event.entity_id == "1"
+        assert event.details == {"reason": "invalid_credentials"}
+        assert "wrong-sensitive-password" not in str(event.details)
+
+
+def test_unknown_username_does_not_create_tenant_audit_event(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "unknown@example.com", "password": "wrong-password"},
+    )
+    assert response.status_code == 401
+
+    with app.state.test_session_factory() as session:
+        assert session.scalar(select(AuditEvent).where(
+            AuditEvent.action == "auth.login_failed"
+        )) is None
+
 
 def test_login_rate_limit_returns_429_after_ten_attempts(client: TestClient) -> None:
     for attempt in range(10):
