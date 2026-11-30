@@ -56,7 +56,34 @@ jobs:
               }
             }
 
-            let deleted = 0;
+            // Closed, unmerged branches whose complete intended behavior was verified in main.
+            // Exact head SHA + closed PR provenance are required before deletion.
+            const supersededByMain = new Map([
+              ["feature/asset-optimistic-locking", { sha: "f252452b31a74444651ded68b67929270535dda2", pr: 75, reason: "asset optimistic locking is implemented and covered in main" }],
+              ["security/asset-optimistic-locking", { sha: "c0b9376d1282fd9e04875fc9892728e8043bfe18", pr: 76, reason: "asset optimistic locking is implemented and covered in main" }],
+              ["fix/asset-delete-audit-transaction", { sha: "90801b3010cc4a4b0af41c744c7ad285acdd9e06", pr: 71, reason: "atomic asset deletion and audit rollback are covered in main" }],
+              ["fix/deletion-audit-snapshots", { sha: "b5d0aefc2c133a6abc28859078b3cb3d48dade59", pr: 105, reason: "deletion audit snapshots are covered in main" }],
+              ["fix/frontend-expired-session-state", { sha: "5b8c883fb2fe80b18683579ee3b465c4a984635d", pr: 131, reason: "expired and revoked session UI behavior is in main" }],
+              ["fix/no-op-employee-update-audit", { sha: "03f14a001bcc33202f870b1df6441e8e06e4d0e8", pr: 45, reason: "no-op employee audit suppression is covered in main" }],
+              ["fix/no-op-user-update-audit", { sha: "84ed164bee7a4d0292c8ccdfc8528523849d83b4", pr: 49, reason: "no-op user audit suppression is covered in main" }],
+              ["fix/noop-maintenance-license-audit", { sha: "5f772c8268932f42045bf0c451fa5605cf062901", pr: 47, reason: "no-op maintenance and license audit suppression is covered in main" }],
+              ["fix/password-change-audit-transaction", { sha: "1d9c59baa4e41b654a35bdd41df5a83be0893e73", pr: 69, reason: "password and audit writes share a transaction in main" }],
+              ["fix/referenced-record-delete-conflicts", { sha: "53b9d226b1a2972a8d88afdcdeab68799e216990", pr: 52, reason: "referenced asset deletion conflicts are handled in main" }],
+              ["fix/software-license-create-transaction-conflict", { sha: "11f5d0dd551b0f6930c6e123fa518a887509d1e5", pr: 56, reason: "software-license create rollback is covered in main" }],
+              ["fix/software-license-update-transaction-conflict", { sha: "de1125b2fdd96ecab1277c936c04cc213201b401", pr: 58, reason: "software-license update rollback is covered in main" }],
+              ["security/api-no-store-headers", { sha: "e8e67d65ed277d516cba09fe5fd4542b270a208d", pr: 106, reason: "API no-store response headers are implemented and tested in main" }],
+              ["security/inactive-assignee-and-department-boundary-tests", { sha: "9b4982ff74201ae9c79e2b2ad4d4c0203327ac45", pr: 32, reason: "tenant relationship and inactive-assignee boundaries are tested in main" }],
+              ["test/postgres-concurrency-all-versioned-entities", { sha: "dbf82435819db7223ff79ba0bebc644eb5ac0ffe", pr: 85, reason: "PostgreSQL optimistic-concurrency coverage is in main" }],
+              ["docs/trusted-proxy-rate-limit-boundary", { sha: "edf3b60b5f335e72e95de041b6bff5f768a3bad6", pr: 26, reason: "trusted-proxy and rate-limit boundary documentation is in main" }]
+            ]);
+            const orphanBehindOnly = {
+              name: "ci/verify-python-lockfile-drift",
+              sha: "b60b9aec0bd7b31b1ab97b9b95a74affb8650161"
+            };
+
+            let deletedMerged = 0;
+            let deletedSuperseded = 0;
+            let deletedOrphan = 0;
             let skipped = 0;
             for (const [name, candidate] of candidates) {
               try {
@@ -68,7 +95,7 @@ jobs:
                 }
                 await github.rest.git.deleteRef({ owner, repo, ref: `heads/${name}` });
                 core.info(`DELETED ${name}: merged PR #${candidate.pr}, unchanged head`);
-                deleted++;
+                deletedMerged++;
               } catch (error) {
                 if (error.status === 404) {
                   core.info(`SKIP ${name}: branch no longer exists`);
@@ -79,13 +106,77 @@ jobs:
               }
             }
 
+            // Delete only explicitly reviewed closed/unmerged branches whose exact PR head
+            // is still present. Branches feeding any open PR are always protected.
+            for (const [name, candidate] of supersededByMain) {
+              if (openHeads.has(name)) {
+                core.info(`SKIP ${name}: branch is used by an open PR`);
+                skipped++;
+                continue;
+              }
+              const sourcePr = closedPulls.find(pr =>
+                pr.number === candidate.pr && pr.state === "closed" && !pr.merged_at &&
+                pr.head.repo?.full_name === repository && pr.head.ref === name &&
+                pr.head.sha === candidate.sha
+              );
+              if (!sourcePr) {
+                core.info(`SKIP ${name}: closed, unmerged PR provenance did not match allowlist`);
+                skipped++;
+                continue;
+              }
+              try {
+                const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${name}` });
+                if (current.data.object.sha !== candidate.sha) {
+                  core.info(`SKIP ${name}: branch head changed since PR #${candidate.pr}`);
+                  skipped++;
+                  continue;
+                }
+                await github.rest.git.deleteRef({ owner, repo, ref: `heads/${name}` });
+                core.info(`DELETED ${name}: superseded by main; PR #${candidate.pr}; ${candidate.reason}`);
+                deletedSuperseded++;
+              } catch (error) {
+                if (error.status === 404) core.info(`SKIP ${name}: branch no longer exists`);
+                else { core.warning(`Could not delete ${name}: ${error.message}`); skipped++; }
+              }
+            }
+
+            // One orphan ref was independently compared with main: zero commits ahead,
+            // 27 behind, and no associated PR. Recheck all conditions at execution time.
+            if (!openHeads.has(orphanBehindOnly.name) &&
+                !closedPulls.some(pr => pr.head.repo?.full_name === repository && pr.head.ref === orphanBehindOnly.name)) {
+              try {
+                const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${orphanBehindOnly.name}` });
+                if (current.data.object.sha !== orphanBehindOnly.sha) {
+                  core.info(`SKIP ${orphanBehindOnly.name}: orphan branch head changed`);
+                  skipped++;
+                } else {
+                  const comparison = await github.rest.repos.compareCommits({
+                    owner, repo, base: defaultBranch, head: orphanBehindOnly.name
+                  });
+                  if (comparison.data.ahead_by === 0 && comparison.data.behind_by > 0) {
+                    await github.rest.git.deleteRef({ owner, repo, ref: `heads/${orphanBehindOnly.name}` });
+                    core.info(`DELETED ${orphanBehindOnly.name}: no PR, zero commits ahead, ${comparison.data.behind_by} behind`);
+                    deletedOrphan++;
+                  } else {
+                    core.info(`SKIP ${orphanBehindOnly.name}: orphan branch is not strictly behind main`);
+                    skipped++;
+                  }
+                }
+              } catch (error) {
+                if (error.status === 404) core.info(`SKIP ${orphanBehindOnly.name}: branch no longer exists`);
+                else { core.warning(`Could not verify orphan branch ${orphanBehindOnly.name}: ${error.message}`); skipped++; }
+              }
+            }
+
             core.summary
               .addHeading("Safe merged branch cleanup")
               .addTable([
                 [{data:"Result",header:true},{data:"Count",header:true}],
-                ["Deleted", String(deleted)],
-                ["Skipped or advanced", String(skipped)],
+                ["Merged PR branches deleted", String(deletedMerged)],
+                ["Verified superseded branches deleted", String(deletedSuperseded)],
+                ["Unassociated behind-only branches deleted", String(deletedOrphan)],
+                ["Skipped or changed", String(skipped)],
                 ["Open PR branches protected", String(openHeads.size)]
               ])
-              .addRaw("Only branches belonging to merged PRs are considered. Open PR heads, the default branch, forks, and branches whose head SHA changed after merge are preserved.")
+              .addRaw("Merged PR heads are deleted only when their SHA is unchanged. Closed/unmerged refs require an exact SHA and PR-number allowlist entry proving their behavior is in main. One unassociated ref is deleted only after a live compare confirms zero commits ahead. Open PR heads, the default branch, forks, and changed branch heads are preserved.")
               .write();
