@@ -27,6 +27,8 @@
 - [ ] Incremental extraction of modules from `backend/app/main.py`
 - [ ] Installation and upgrade documentation
 - [ ] Define HIGH/CRITICAL and unfixed vulnerability handling; maintain scheduled digest updates and image provenance review
+- [ ] Pin and hash-lock CI security scanner tooling (including pip-audit) and record tool versions
+- [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed refreshed base digest
 - [ ] Independent security review and penetration testing
 
 ## Licensing and release governance
