@@ -335,3 +335,16 @@ The 53 HIGH Trivy records represent **13 distinct CVE identifiers**, repeated ac
 The acl tracker was checked separately after the earlier cross-check: Debian trixie is marked vulnerable for `CVE-2026-54369`, with no DSA; the tracker lists the fix in forky/sid at acl 2.4.0-1. This CVE was omitted from the earlier prose list, so this section is the corrected inventory.
 
 The CI run on audit commit `a967913f3e10d518bbae898f789e6fc04e1fb4d3` subsequently completed: ECC CI #890 passed (frontend build, shell validation, backend tests and Docker build); the recovery-evidence job was skipped. Security Scan #701 passed and published artifact `15437465368`. The artifact independently confirms 53 HIGH package records / 13 unique CVEs in the API image, zero Python-package findings, and zero frontend findings. The CRITICAL-only gate remains unchanged.
+
+
+### Base-image alternative assessment
+
+A blind switch from Debian slim to the official `python:3.12-alpine` image is **not approved as a remediation**. The official Docker Hub image details for the current multi-platform tag report 38 vulnerability records in the image itself, including `CVE-2026-4738` in zlib at CVSS 9.4 (Critical), plus findings in SQLite and OpenSSL. The published index/manifest digest shown there is `sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89`. This is a registry-side inventory, not an ECC-specific Trivy scan, so it is only a screening signal. The Alpine candidate has not been built against the current hash-locked runtime requirements and must not replace the tested Debian image without a reproducible build, runtime tests, and a fresh SBOM/vulnerability comparison.
+
+Decision: retain the currently tested Debian-based image for this PR. Do not switch distributions merely to make the scanner count smaller. Continue by investigating package-level minimization and whether a separately tested minimal runtime can preserve Python's required native libraries and SQLite development/test fallback. No CVE is marked accepted or suppressed by this assessment.
+
+Source: [Official Docker Hub Python 3.12 Alpine image details](https://hub.docker.com/layers/library/python/3.12-alpine/images/sha256-cc2489c87d62a1e0bcdedc3a0a802ae7acb4024d367c778297f6a72df7fb4408?tab=layers).
+
+### Current-head verification after audit correction
+
+For commit `40e5c81970551547d3c0ddc81ccb48d853e72c4c`, ECC CI #891 and Security Scan #702 both completed successfully. CI passed frontend build, shell validation, backend tests and Docker build; the optional recovery-evidence job was skipped. Security passed Python dependency audit, frontend dependency audit and container scan. Artifact `15437495529` was downloaded and inspected: API image still has 53 HIGH records across 13 unique CVEs, 79 MEDIUM, 81 LOW and 13 UNKNOWN; no Python package findings; frontend image has no findings. The workflow's enforced container gate remains unfixed CRITICAL-only, so successful status does not mean all HIGH findings are resolved.
