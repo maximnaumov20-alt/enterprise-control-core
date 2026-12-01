@@ -383,3 +383,18 @@ A follow-up review of the current PR branch found two reproducibility gaps that 
 - The API Dockerfile pins its initial Python base image digest but runs `apt-get update && apt-get upgrade -y` against live Debian repositories. This intentionally picks up current security updates, but means identical source commits can produce different image contents over time. A production release process should use a controlled Debian snapshot or an explicitly refreshed base-image digest/package lock, then rebuild and scan on a scheduled cadence. Do not remove the security upgrade without replacing it with a controlled update mechanism.
 
 These are reproducibility and supply-chain evidence gaps, not confirmed exploitable vulnerabilities. The current successful CI runs validate the tested builds only; they do not prove bit-for-bit reproducibility. Track both items before release hardening.
+
+### Current-head verification: CI #900 and Security Scan #711
+
+For the exact current PR #223 head `c508fdfbb6273f9e450dbae56945d7dc812de364`:
+
+- [ECC CI #900](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46545347225) completed successfully.
+- [Security Scan #711](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46545347245) completed successfully after the top-level `pip-audit==2.10.1` pin was added.
+- Security artifact [15437688113](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46545347245) was downloaded and inspected directly. It is retained until 2026-12-31.
+- API image: 226 OS-package vulnerability records: 53 HIGH, 79 MEDIUM, 81 LOW, 13 UNKNOWN. These correspond to 100 distinct CVE identifiers overall and 13 distinct HIGH CVE identifiers. Trivy reports no fixed version for any of the 53 HIGH package records in this scan.
+- The 13 HIGH CVEs are: `CVE-2025-69720`, `CVE-2026-107494`, `CVE-2026-119373`, `CVE-2026-119374`, `CVE-2026-119379`, `CVE-2026-124709`, `CVE-2026-16742`, `CVE-2026-54369`, `CVE-2026-76642`, `CVE-2026-78408`, `CVE-2026-78409`, `CVE-2026-78410`, and `CVE-2026-9538`.
+- API Python-package vulnerability result set is empty. The CycloneDX API SBOM contains 127 components; pip and setuptools are absent from the runtime SBOM. The frontend Trivy report contains no vulnerability records.
+- The workflow's successful result is not a clean bill of health: the container policy blocks findings with a published fixed version and reports unfixed HIGH/CRITICAL separately. The 13 unresolved HIGH CVEs remain a production security-signoff blocker until applicability/reachability is assessed and each is remediated or formally risk-accepted.
+- Both workflow-level concurrency groups are present in the exact current workflow files: obsolete in-progress runs for the same workflow/PR-ref are cancelled when a newer run starts.
+
+This is the first artifact inspection recorded against the current PR head after the scanner version pin. It does not replace independent security review or runtime exploitability analysis.
