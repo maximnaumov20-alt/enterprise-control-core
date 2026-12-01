@@ -2,7 +2,7 @@
 
 ## Development status
 
-ECC remains an early-development project and is not production-certified. Do not expose it to the public internet or store real sensitive or business-critical information until deployment controls and independent review are complete.
+ECC remains an early-development project and is not production-certified. Do not expose it to the public internet or store real sensitive or business-critical information until deployment controls are validated and the maintainer has completed a documented review. This is a single-maintainer project; independent approval is not an expected release gate.
 
 ## Implemented controls
 
@@ -24,14 +24,14 @@ ECC remains an early-development project and is not production-certified. Do not
 - PostgreSQL row-level locking is used to serialize audit writers. SQLite does not provide equivalent row locks; do not assume multi-writer concurrency guarantees on SQLite.
 - CI restore drills do not establish production backup durability. Live S3 IAM/retention, immutable off-host copies, independent key escrow, real-host scheduling and measured RPO/RTO remain unverified.
 - Production key provisioning, rotation and recovery need documented operational procedures.
-- No independent penetration test, formal compliance assessment or production security certification is confirmed.
+- No independent penetration test, formal compliance assessment or production security certification is confirmed. This is an assurance limitation, not a pending repository approval step.
 - Deployment still requires HTTPS at the public edge, secure secret storage, restrictive network rules, monitoring, alerting and incident response.
 - Password reset, email verification, refresh-token rotation and self-service tenant signup are not implemented.
 - Login throttling is temporary fixed-window protection, not a substitute for credential-stuffing detection, adaptive risk controls or monitoring.
 
 ## Minimum requirements before production
 
-- Independent security review and penetration testing
+- Documented maintainer self-review, exact-head CI/security checks and explicit risk acceptance; optional external penetration testing is tracked separately.
 - HTTPS, private API networking, secrets management and least-privilege deployment
 - Tested MFA key provisioning, rotation and recovery
 - Encrypted off-host backups, independent key escrow, immutable retention and measured restore objectives
