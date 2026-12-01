@@ -16,8 +16,7 @@ from uuid import uuid4
 import jwt
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from redis import Redis
@@ -1014,13 +1013,46 @@ app = FastAPI(
 
 @app.get("/docs", include_in_schema=False)
 async def swagger_ui():
-    """Serve Swagger UI using same-origin, version-pinned frontend assets."""
-    return get_swagger_ui_html(
-        openapi_url=app.openapi_url or "/openapi.json",
-        title=f"{app.title} - Swagger UI",
-        swagger_js_url="/swagger-ui/swagger-ui-bundle.js",
-        swagger_css_url="/swagger-ui/swagger-ui.css",
-        swagger_favicon_url="/swagger-ui/favicon-32x32.png",
+    """Serve Swagger UI without inline script execution."""
+    return HTMLResponse(
+        content="""<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Enterprise Control Center API - Swagger UI</title>
+    <link rel="stylesheet" href="/swagger-ui/swagger-ui.css">
+    <link rel="icon" type="image/png" href="/swagger-ui/favicon-32x32.png">
+</head>
+<body>
+    <div id="swagger-ui"></div>
+    <script src="/swagger-ui/swagger-ui-bundle.js" defer></script>
+    <script src="/docs/swagger-initializer.js" defer></script>
+</body>
+</html>""",
+        media_type="text/html",
+    )
+
+
+@app.get("/docs/swagger-initializer.js", include_in_schema=False)
+async def swagger_ui_initializer():
+    """Serve the Swagger UI bootstrap as a same-origin external script."""
+    return Response(
+        content="""window.addEventListener("DOMContentLoaded", () => {
+    window.ui = SwaggerUIBundle({
+        url: "/openapi.json",
+        dom_id: "#swagger-ui",
+        deepLinking: true,
+        presets: [
+            SwaggerUIBundle.presets.apis,
+            SwaggerUIBundle.SwaggerUIStandalonePreset,
+        ],
+        plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+        layout: "StandaloneLayout",
+    });
+});
+""",
+        media_type="application/javascript",
     )
 
 
