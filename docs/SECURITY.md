@@ -16,9 +16,13 @@ ECC remains an early-development project and is not production-certified. Do not
 - PostgreSQL backups require encryption by default. Plaintext opt-out is intended only for isolated synthetic development/test use.
 - CI includes an encrypted PostgreSQL backup/restore drill using isolated temporary databases and synthetic data.
 - Python and frontend dependency audits and container vulnerability scans run in CI.
+- GitHub Actions include an OWASP ZAP Baseline workflow against a disposable Compose deployment. It performs unauthenticated spidering and passive analysis, saves reports as workflow artifacts, and does not run active attack rules.
 
 ## Important limitations
 
+- The ZAP baseline is report-only during initial rollout. A completed scan is not a clean security assessment; findings still require triage.
+- ZAP coverage currently includes the frontend root and Swagger UI route only. It does not import the OpenAPI specification, authenticate, test tenant boundaries, or exercise MFA.
+- The ZAP action is pinned to an immutable commit, but its official scanner container uses the mutable upstream `stable` tag. The scanner image digest is not yet pinned.
 - The audit hash chain is tamper-evident, not tamper-proof. A sufficiently privileged database operator can rewrite the full chain. Independent immutable anchoring of chain-head hashes is not implemented.
 - The current audit event taxonomy is incomplete. Unauthenticated login failures and MFA challenge events need a carefully designed system-actor/nullable-actor model. Never include passwords, TOTP secrets, bearer tokens, challenge tokens or recovery codes in audit details.
 - PostgreSQL row-level locking is used to serialize audit writers. SQLite does not provide equivalent row locks; do not assume multi-writer concurrency guarantees on SQLite.
