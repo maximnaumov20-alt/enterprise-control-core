@@ -41,11 +41,19 @@ The next PR commit added `Cross-Origin-Opener-Policy: same-origin` and `Cross-Or
 
 ### Swagger UI hardening
 
-FastAPI's default Swagger UI HTML emits inline bootstrap code and references versioned JavaScript/CSS assets on jsDelivr. The current docs-only CSP therefore still permits inline scripts/styles and jsDelivr, while the SPA policy remains self-only. This is a compatibility compromise, not the desired final policy.
+The API docs route now serves a small HTML shell that loads the pinned Swagger UI bundle and CSS from same-origin paths. Its initializer is a separate same-origin JavaScript response at `/docs/swagger-initializer.js`; the HTML contains no inline script block. The Nginx docs policy therefore uses `script-src 'self'` without `unsafe-inline`. The docs route also receives the same-origin COOP and COEP headers as the SPA.
 
-The PR branch now disables FastAPI's built-in docs route and serves Swagger UI HTML with same-origin asset URLs. The frontend image build fetches the exact `swagger-ui-dist@5.36.0` release and copies its distribution into the Nginx document root; `/swagger-ui/` is served locally. The docs CSP no longer allows jsDelivr. A regression test asserts that the rendered HTML references local JS, CSS and favicon paths and contains no jsDelivr URL.
+The docs CSP still allows `unsafe-inline` for styles. This is intentionally retained until a real browser compatibility check confirms that the Swagger UI bundle renders and remains usable without inline style permission. Do not describe the docs CSP as fully strict until that test is complete.
 
-The docs policy still permits `unsafe-inline` for script and style because FastAPI's generated Swagger bootstrap is inline. This leaves two CSP hardening alerts expected until a nonce-based initialization (and browser compatibility check) is implemented. The new asset packaging, API HTML route and Nginx static path have not yet been validated by an exact-head CI/Docker/ZAP run. Do not mark the remaining Medium alerts as resolved until those checks produce a fresh report.
+#### Exact-head baseline before the external-initializer change
+
+The report-only [ZAP Baseline run 46556171183](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46556171183) completed on commit `a00a2a591e681e85ee1dd55d3a9931cdc45d656b`:
+
+- Frontend: 0 FAIL, 2 new warning types (storable/cacheable content and modern web application), 66 PASS.
+- Swagger UI: 0 FAIL, 5 new warning types. The actionable items were `CSP: script-src unsafe-inline` and missing/invalid `Cross-Origin-Embedder-Policy`; other warnings covered cacheability, timestamp disclosure and modern web application detection.
+- The ZAP Sub Resource Integrity check (rule 90003) passed for both targets. The report no longer identified missing SRI on the Swagger UI resources after the assets were moved to same-origin paths.
+
+ZAP is configured with `fail_action: false`; a successful run means the passive scan completed, not that all warnings are resolved. The external-initializer and docs COEP changes above require fresh exact-head CI, security and ZAP results. No browser-based Swagger UI interaction test has yet been performed.
 
 ### Container scan context
 
