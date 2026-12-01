@@ -37,13 +37,15 @@ Run 6 completed successfully against commit `8c784f90a5ea84542d0774bece0bc384282
 - The Swagger UI Medium findings were missing a CSP directive with no fallback (`form-action`), `unsafe-inline` in `script-src`, `unsafe-inline` in `style-src`, and missing SRI on the two jsDelivr assets.
 - The Swagger UI Low findings included third-party JavaScript inclusion and the two cross-origin policy headers.
 
-The next PR commit adds `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` to the SPA route, and explicitly sets `form-action 'none'` on `/docs`. These changes require a fresh exact-head ZAP run before considering those alerts resolved. The two inline CSP findings and the external Swagger UI asset/SRI findings remain open.
+The next PR commit added `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` to the SPA route, and explicitly set `form-action 'none'` on `/docs`. A fresh exact-head ZAP run is still required before considering those alerts resolved.
 
 ### Swagger UI hardening
 
 FastAPI's default Swagger UI HTML emits inline bootstrap code and references versioned JavaScript/CSS assets on jsDelivr. The current docs-only CSP therefore still permits inline scripts/styles and jsDelivr, while the SPA policy remains self-only. This is a compatibility compromise, not the desired final policy.
 
-Next implementation should serve a pinned Swagger UI distribution from the same origin and replace inline bootstrap execution with a per-response nonce (or another verified non-inline initialization approach). Then remove `unsafe-inline` and jsDelivr from the docs CSP. Add regression tests for the rendered docs HTML, resource origins, and response headers before relying on the next ZAP result. Do not mark the remaining Medium alerts as resolved until a new report confirms it.
+The PR branch now disables FastAPI's built-in docs route and serves Swagger UI HTML with same-origin asset URLs. The frontend image build fetches the exact `swagger-ui-dist@5.36.0` release and copies its distribution into the Nginx document root; `/swagger-ui/` is served locally. The docs CSP no longer allows jsDelivr. A regression test asserts that the rendered HTML references local JS, CSS and favicon paths and contains no jsDelivr URL.
+
+The docs policy still permits `unsafe-inline` for script and style because FastAPI's generated Swagger bootstrap is inline. This leaves two CSP hardening alerts expected until a nonce-based initialization (and browser compatibility check) is implemented. The new asset packaging, API HTML route and Nginx static path have not yet been validated by an exact-head CI/Docker/ZAP run. Do not mark the remaining Medium alerts as resolved until those checks produce a fresh report.
 
 ### Container scan context
 
