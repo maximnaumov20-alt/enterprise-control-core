@@ -295,3 +295,26 @@ The Security Scan still gates only on unfixed CRITICAL findings and uses `--igno
 3. Decide whether the production release policy blocks all HIGH findings, only reachable/exploitable HIGH findings, or permits documented time-limited exceptions.
 4. Keep PR #223 open until the latest head has fresh passing checks and an independent review/approval under repository rules.
 
+
+
+### Debian Security Tracker cross-check
+
+The API image's remaining HIGH findings were cross-checked against the official Debian Security Tracker for the Debian 13 (trixie) package set. This confirms that at least a subset are real distro-tracked issues, not merely scanner noise:
+
+- **util-linux:** CVE-2026-76642, CVE-2026-78408, CVE-2026-78409 and CVE-2026-78410 are marked vulnerable in trixie, with no DSA at the time checked. The tracker lists fixes in forky/sid; this does not establish a safe fix available in the current trixie repository.
+- **OpenSSL:** CVE-2026-107494 and CVE-2026-124709 are marked vulnerable in trixie, with no DSA and postponed status.
+- **SQLite:** CVE-2026-119373, CVE-2026-119374 and CVE-2026-119379 are marked vulnerable in trixie, with no DSA; the tracker lists fixes in forky/sid.
+- **ncurses:** CVE-2025-69720 is marked vulnerable in trixie, with no DSA.
+- **systemd:** CVE-2026-16742 is marked vulnerable in trixie, with no DSA.
+- **Perl:** CVE-2026-9538 is marked vulnerable in trixie, with no DSA and postponed status.
+
+Official package-status references:
+- [Debian util-linux tracker](https://security-tracker.debian.org/tracker/source-package/util-linux)
+- [Debian OpenSSL tracker](https://security-tracker.debian.org/tracker/source-package/openssl)
+- [Debian SQLite tracker](https://security-tracker.debian.org/tracker/source-package/sqlite3)
+- [Debian ncurses tracker](https://security-tracker.debian.org/tracker/source-package/ncurses)
+- [Debian systemd tracker](https://security-tracker.debian.org/tracker/source-package/systemd)
+- [Debian Perl tracker](https://security-tracker.debian.org/tracker/source-package/perl)
+
+**Assessment:** The package count in Trivy overstates the number of unique underlying issues because one source-package CVE can be reported against several installed binary packages. However, the tracker confirms genuine unresolved Debian 13 findings. Do not waive these solely because the package maintainer has not yet published a DSA. The image remains unsuitable for a production security sign-off until each finding is assessed for reachability/exposure and either fixed, removed through a tested image design, or formally risk-accepted with an expiry and compensating controls.
+
