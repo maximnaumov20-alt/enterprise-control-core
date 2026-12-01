@@ -267,3 +267,31 @@ The following were not verified and must not be represented as completed:
 The project has a solid and increasingly testable security foundation, but operational controls, independent validation, licensing and several hardening items remain release gates. CI success is evidence about the tested commit and tested workflow paths only; it is not production certification.
 
 No production data was accessed. No destructive actions, branch deletions, production changes or direct commits to `main` were performed.
+
+
+## Post-audit validation addendum (2026-12-01)
+
+This addendum records evidence generated after the audited `main` baseline. It does not change the audited commit or imply that PR #223 has been merged.
+
+### PR #223 container scan after runtime-image cleanup
+
+- PR head: `aeec8a44601a1b87344bba2aaaa72c0add65b402`.
+- ECC CI run #888: completed successfully.
+- ECC Security Scan run #699: completed successfully.
+- Security evidence artifact: `ecc-container-security-evidence` (artifact ID `15436053697`).
+- API image Trivy report: 53 HIGH, 79 MEDIUM, 81 LOW and 13 UNKNOWN OS-package findings; no CRITICAL findings.
+- API image Python-package findings: none in the fresh Trivy report.
+- Frontend image Trivy report: no vulnerability findings.
+- The API CycloneDX SBOM no longer lists pip, setuptools, msgpack, urllib3 or certifi as runtime components. The Dockerfile now removes pip and setuptools after installing the hash-locked application requirements.
+
+The Python finding reduction is confirmed by the new report and SBOM. The remaining 53 HIGH findings are Debian OS-package findings; Trivy reports no fixed version for them in this scan. Multiple findings map to a smaller set of underlying CVEs across related packages, so the count is not a count of 53 distinct defects. Applicability and reachability have not been independently established.
+
+The Security Scan still gates only on unfixed CRITICAL findings and uses `--ignore-unfixed`. Its success must not be interpreted as acceptance of the remaining HIGH findings or as a production security clearance.
+
+### Follow-up required
+
+1. Triage the remaining Debian HIGH findings by unique CVE, package, affected code path and upstream Debian status.
+2. Record explicit risk acceptance or mitigation for findings with no available fixed package version; do not suppress them merely to obtain a green workflow.
+3. Decide whether the production release policy blocks all HIGH findings, only reachable/exploitable HIGH findings, or permits documented time-limited exceptions.
+4. Keep PR #223 open until the latest head has fresh passing checks and an independent review/approval under repository rules.
+
