@@ -398,3 +398,19 @@ For the exact current PR #223 head `c508fdfbb6273f9e450dbae56945d7dc812de364`:
 - Both workflow-level concurrency groups are present in the exact current workflow files: obsolete in-progress runs for the same workflow/PR-ref are cancelled when a newer run starts.
 
 This is the first artifact inspection recorded against the current PR head after the scanner version pin. It does not replace independent security review or runtime exploitability analysis.
+
+### Repository ruleset inspection: active protection, missing approval gate
+
+The repository exposes an active ruleset named **Protect main** (ruleset ID `28054326`) targeting only `refs/heads/main`.
+
+Confirmed configured protections:
+- Deletion is blocked.
+- Non-fast-forward updates are blocked.
+- Pull requests are required.
+- Stale approvals are dismissed on new pushes.
+- Review-thread resolution is required.
+- Strict required status checks are enabled.
+
+The seven required contexts are `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
+
+**Confirmed gap:** the ruleset sets `required_approving_review_count: 0`, has no required reviewers, and does not require code-owner review or approval of the last push. Therefore, the active ruleset does **not** enforce an independent human approval before merging. This contradicts the intended governance policy and is a release blocker. The GitHub integration can read repository rulesets but cannot update them; the classic branch-protection endpoint returned 403, so no settings were changed. Do not claim independent approval is enforced until a repository administrator changes the ruleset and its resulting configuration is re-read and verified.
