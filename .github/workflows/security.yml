@@ -103,7 +103,41 @@ jobs:
           test -s sbom/ecc-api.cdx.json
           test -s sbom/ecc-frontend.cdx.json
 
-      - name: Scan API image for unfixed critical vulnerabilities
+      - name: Summarize unfixed HIGH and CRITICAL findings
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from collections import defaultdict
+
+          lines = ["## Container findings without a published fix", ""]
+          for label, path in (
+              ("API", "sbom/ecc-api-vulnerabilities.json"),
+              ("Frontend", "sbom/ecc-frontend-vulnerabilities.json"),
+          ):
+              report = json.load(open(path, encoding="utf-8"))
+              findings = [
+                  item
+                  for result in report.get("Results", [])
+                  for item in (result.get("Vulnerabilities") or [])
+                  if item.get("Severity") in {"HIGH", "CRITICAL"}
+                  and not item.get("FixedVersion")
+              ]
+              unique = sorted({
+                  (item.get("VulnerabilityID", "unknown"), item.get("PkgName", "unknown"))
+                  for item in findings
+              })
+              lines.append(f"### {label}: {len(findings)} package records / {len(unique)} CVE-package pairs")
+              if unique:
+                  lines.extend(f"- {cve} — {package}" for cve, package in unique)
+              else:
+                  lines.append("- None")
+              lines.append("")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\\n".join(lines) + "\\n")
+          PY
+
+      - name: Scan API image for fixed HIGH or CRITICAL vulnerabilities
         run: |
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
@@ -115,7 +149,7 @@ jobs:
             --exit-code 1 \
             ecc-api:security
 
-      - name: Scan frontend image for unfixed critical vulnerabilities
+      - name: Scan frontend image for fixed HIGH or CRITICAL vulnerabilities
         run: |
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
