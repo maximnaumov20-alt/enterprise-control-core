@@ -12,7 +12,7 @@
 
 ECC has a meaningful security foundation for an early-development product: organization-scoped API access, server-side role checks, persisted sessions, Argon2 password hashing, TOTP MFA with encrypted secrets, atomic replay/recovery operations, Redis-backed MFA throttling, session revocation, tenant-scoped audit events, PostgreSQL migration coverage, encrypted-backup defaults and a CI restore drill.
 
-**ECC is not production-ready.** No critical exploitable vulnerability was confirmed during this source review, but this is not evidence that none exists. The most important remaining release gates are operational security, independent review, backup/key custody, audit-chain anchoring, licensing and correcting misleading operational documentation.
+**ECC is not production-ready.** No critical exploitable vulnerability was confirmed during this source review, but this is not evidence that none exists. The most important remaining release gates are operational security, documented single-maintainer validation, backup/key custody, audit-chain anchoring, licensing and correcting misleading operational documentation. Independent approval is unavailable and is not a pending merge gate.
 
 The audit found two confirmed documentation defects:
 1. `docs/DATABASE.md` still describes plaintext backup creation as the default when no age recipient is configured. The current backup script refuses that operation unless the explicit development/test-only `ECC_BACKUP_ALLOW_UNENCRYPTED=true` opt-out is set.
@@ -30,15 +30,15 @@ Reviewed the current main branch and relevant files, including:
 - `docker-compose.yml`, `.env.example`, `.gitignore`
 - PostgreSQL backup, restore and S3 orchestration scripts
 - CI and security workflow definitions, dependency lock inputs and frontend lockfile
-- Open PR inventory and CI/security results for PR #222
+- Open PR inventory and current CI/security results for PRs #222 and #223
 
 ### Current repository and PR state
 
 - `main` is at `cdaeeb6b86b929e4cfdb0a259840a3a4e430dbab`.
 - PRs #213, #214, #215 and #216 are merged into main.
-- PR #222 is the only open PR observed during this audit. It adds a test-only rollback regression for MFA disablement; it is not part of the audited main commit.
-- PR #222 ECC CI run #856 and Security Scan run #667 completed successfully. The seven required jobs passed: backend/API tests, frontend build, Docker build/Compose smoke, shell validation, Python dependency audit, frontend dependency audit and container image vulnerability scan. The optional archive-recovery evidence job was skipped.
-- PR #222 remains open and unmerged. Passing CI does not itself satisfy any repository review/approval rule.
+- PR #222 adds test-only MFA audit-write rollback regressions and is not part of the audited main commit. Its current head `0ac49c7faec799d357f0aae3a661b0d18cc7323d` passed exact-head ECC CI #904 and Security Scan #715.
+- PR #223 contains the full audit, login throttling hardening and supply-chain controls. Its current head `468e32a7ad1347570028313e10fca11e353b568b` passed exact-head ECC CI #902 and Security Scan #713.
+- Both PRs remain open and unmerged. The active ruleset requires zero approving reviews; this is consistent with the single-maintainer model. Maintainer self-review, exact-head required checks and explicit risk tracking are the applicable controls.
 - The repository is public and the default branch is `main`.
 
 ## Confirmed strengths
@@ -203,11 +203,11 @@ Reviewed the current main branch and relevant files, including:
 
 **Severity:** Low verification gap  
 **Status:** Expanded candidate coverage in PR #222; not yet in main  
-**Evidence:** PR #222 now adds three audit-write failure tests: MFA disablement, enrollment confirmation and recovery-code regeneration. Each explicitly calls `session.rollback()` after the simulated exception and then checks persisted credential, recovery-code, TOTP counter, token-version and session-revocation state as applicable. The tests do not independently prove FastAPI dependency teardown behavior.
+**Evidence:** PR #222 now adds three audit-write failure tests: MFA disablement, enrollment confirmation and recovery-code regeneration. Each fails on the second audit write after the first audit event has been flushed into the uncommitted transaction, closes the request session, and checks persisted state through a fresh session. The tests cover credential state, recovery codes, TOTP replay counter, token version, active sessions and audit-row rollback. This models request-session teardown but does not independently prove the full FastAPI HTTP dependency boundary.
 
 **Risk:** Transaction atomicity is central to MFA lifecycle operations. The tests exercise all three mutation paths but rely on an explicit rollback call rather than proving the actual request/session exception boundary.
 
-**Action:** Merge PR #222 only after required checks and independent approval. Consider a focused API/dependency-level test if the session teardown behavior is intended to be the formal rollback guarantee. Do not describe the test-only PR as production behavior change.
+**Action:** Consider merging PR #222 after exact-head required checks pass and the maintainer's self-review is documented. A focused API/dependency-level test may still be useful if request teardown is intended to be the formal rollback guarantee. Do not describe the test-only PR as a production behavior change.
 
 
 ### F-13 — Open issue tracker contained obsolete implementation and governance snapshots
@@ -250,8 +250,8 @@ The following were not verified and must not be represented as completed:
 
 ## Recommended order of work
 
-1. Complete PR #222 review under repository rules; consider an API/dependency-level MFA rollback test if request-boundary rollback is the intended guarantee.
-2. Obtain independent review of PR #223, including the account limiter's failure-only accounting, and wait for checks on its latest head.
+1. Complete the maintainer's documented self-review of PR #222 and decide whether the API/dependency-level rollback test is needed.
+2. Complete the maintainer's documented self-review of PR #223, including account-limiter failure-only accounting; exact-head CI and security checks are currently passing.
 3. Validate account throttling under controlled multi-worker concurrency and assess the 20-failures/300-seconds account lockout trade-off.
 4. Establish private vulnerability disclosure and resolve the licence/IP model.
 5. Pin images/actions and strengthen vulnerability and licence/provenance gates.
@@ -293,7 +293,7 @@ The Security Scan still gates only on unfixed CRITICAL findings and uses `--igno
 1. Triage the remaining Debian HIGH findings by unique CVE, package, affected code path and upstream Debian status.
 2. Record explicit risk acceptance or mitigation for findings with no available fixed package version; do not suppress them merely to obtain a green workflow.
 3. Decide whether the production release policy blocks all HIGH findings, only reachable/exploitable HIGH findings, or permits documented time-limited exceptions.
-4. Keep PR #223 open until the latest head has fresh passing checks and an independent review/approval under repository rules.
+4. Keep PR #223 open until its documented maintainer self-review is complete and material security risks are fixed or explicitly accepted. Independent approval is not expected in the single-maintainer model.
 
 
 
@@ -397,7 +397,7 @@ For the exact current PR #223 head `c508fdfbb6273f9e450dbae56945d7dc812de364`:
 - The workflow's successful result is not a clean bill of health: the container policy blocks findings with a published fixed version and reports unfixed HIGH/CRITICAL separately. The 13 unresolved HIGH CVEs remain a production security-signoff blocker until applicability/reachability is assessed and each is remediated or formally risk-accepted.
 - Both workflow-level concurrency groups are present in the exact current workflow files: obsolete in-progress runs for the same workflow/PR-ref are cancelled when a newer run starts.
 
-This is the first artifact inspection recorded against the current PR head after the scanner version pin. It does not replace independent security review or runtime exploitability analysis.
+This artifact inspection does not replace runtime exploitability analysis or external penetration testing. No independent review is claimed.
 
 ### Repository ruleset inspection: active protection, missing approval gate
 
@@ -413,4 +413,4 @@ Confirmed configured protections:
 
 The seven required contexts are `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
 
-**Confirmed gap:** the ruleset sets `required_approving_review_count: 0`, has no required reviewers, and does not require code-owner review or approval of the last push. Therefore, the active ruleset does **not** enforce an independent human approval before merging. This contradicts the intended governance policy and is a release blocker. The GitHub integration can read repository rulesets but cannot update them; the classic branch-protection endpoint returned 403, so no settings were changed. Do not claim independent approval is enforced until a repository administrator changes the ruleset and its resulting configuration is re-read and verified.
+**Confirmed configuration:** the ruleset sets `required_approving_review_count: 0`, has no required reviewers, and does not require code-owner review or approval of the last push. This matches the single-maintainer operating model and is not a release blocker. Strict required checks, PR requirement, deletion/non-fast-forward protection and thread resolution remain active. Maintainer self-review and exact-head checks are the compensating controls; do not claim independent human approval or independent security review.
