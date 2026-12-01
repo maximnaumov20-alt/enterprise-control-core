@@ -88,6 +88,14 @@ def _confirm(session, user, limiter, secret, now):
     )
 
 
+def _verification_session_after_request_failure(session):
+    # get_session() uses a context-managed SQLAlchemy Session. Exiting that
+    # context closes the session and rolls back any uncommitted unit of work.
+    bind = session.get_bind()
+    session.close()
+    return sessionmaker(bind=bind, autoflush=False, expire_on_commit=False)()
+
+
 def test_enrollment_issues_hashed_recovery_codes_and_status(enrollment_context):
     session, user, limiter = enrollment_context
     now = datetime.now(timezone.utc)
@@ -266,14 +274,17 @@ def test_disabling_mfa_rolls_back_all_changes_when_audit_write_fails(
             rate_limiter=limiter,
         )
 
-    # The request/session boundary must roll back the failed unit of work.
-    session.rollback()
-    session.refresh(user)
-    session.refresh(auth_session)
-    assert user.token_version == original_token_version
-    assert auth_session.revoked_at is None
-    assert session.get(MfaCredential, (user.organization_id, user.id)) is not None
-    recovery_codes = session.scalars(
+    verification_session = _verification_session_after_request_failure(session)
+    verified_user = verification_session.get(User, user.id)
+    verified_auth_session = verification_session.get(AuthSession, auth_session.id)
+    assert verified_user is not None
+    assert verified_auth_session is not None
+    assert verified_user.token_version == original_token_version
+    assert verified_auth_session.revoked_at is None
+    assert verification_session.get(
+        MfaCredential, (user.organization_id, user.id)
+    ) is not None
+    recovery_codes = verification_session.scalars(
         select(MfaRecoveryCode).where(
             MfaRecoveryCode.organization_id == user.organization_id,
             MfaRecoveryCode.user_id == user.id,
@@ -281,6 +292,7 @@ def test_disabling_mfa_rolls_back_all_changes_when_audit_write_fails(
     ).all()
     assert len(recovery_codes) == 10
     assert all(item.consumed_at is None for item in recovery_codes)
+    verification_session.close()
 
 
 def test_confirming_mfa_rolls_back_when_audit_write_fails(enrollment_context, monkeypatch):
@@ -309,12 +321,11 @@ def test_confirming_mfa_rolls_back_when_audit_write_fails(enrollment_context, mo
     with pytest.raises(RuntimeError, match="simulated audit persistence failure"):
         _confirm(session, user, limiter, started["secret"], now)
 
-    # Model the request/session teardown rollback after the exception escapes.
-    session.rollback()
-    session.refresh(user)
-    session.refresh(auth_session)
-    credential = session.get(MfaCredential, (user.organization_id, user.id))
-    recovery_codes = session.scalars(
+    verification_session = _verification_session_after_request_failure(session)
+    credential = verification_session.get(MfaCredential, (user.organization_id, user.id))
+    verified_user = verification_session.get(User, user.id)
+    verified_auth_session = verification_session.get(AuthSession, auth_session.id)
+    recovery_codes = verification_session.scalars(
         select(MfaRecoveryCode).where(
             MfaRecoveryCode.organization_id == user.organization_id,
             MfaRecoveryCode.user_id == user.id,
@@ -326,8 +337,11 @@ def test_confirming_mfa_rolls_back_when_audit_write_fails(enrollment_context, mo
     assert credential.pending_expires_at is not None
     assert credential.last_used_counter is None
     assert recovery_codes == []
-    assert user.token_version == initial_token_version
-    assert auth_session.revoked_at is None
+    assert verified_user is not None
+    assert verified_user.token_version == initial_token_version
+    assert verified_auth_session is not None
+    assert verified_auth_session.revoked_at is None
+    verification_session.close()
 
 
 def test_recovery_code_regeneration_rolls_back_when_audit_write_fails(
@@ -380,14 +394,15 @@ def test_recovery_code_regeneration_rolls_back_when_audit_write_fails(
             rate_limiter=limiter,
         )
 
-    # Model the request/session teardown rollback after the exception escapes.
-    session.rollback()
-    session.refresh(user)
-    session.refresh(auth_session)
-    session.refresh(credential)
+    verification_session = _verification_session_after_request_failure(session)
+    verified_credential = verification_session.get(
+        MfaCredential, (user.organization_id, user.id)
+    )
+    verified_user = verification_session.get(User, user.id)
+    verified_auth_session = verification_session.get(AuthSession, auth_session.id)
     restored_codes = {
         row.id: row.code_hash
-        for row in session.scalars(
+        for row in verification_session.scalars(
             select(MfaRecoveryCode).where(
                 MfaRecoveryCode.organization_id == user.organization_id,
                 MfaRecoveryCode.user_id == user.id,
@@ -396,6 +411,10 @@ def test_recovery_code_regeneration_rolls_back_when_audit_write_fails(
     }
 
     assert restored_codes == initial_codes
-    assert credential.last_used_counter == initial_counter
-    assert user.token_version == initial_token_version
-    assert auth_session.revoked_at is None
+    assert verified_credential is not None
+    assert verified_credential.last_used_counter == initial_counter
+    assert verified_user is not None
+    assert verified_user.token_version == initial_token_version
+    assert verified_auth_session is not None
+    assert verified_auth_session.revoked_at is None
+    verification_session.close()
