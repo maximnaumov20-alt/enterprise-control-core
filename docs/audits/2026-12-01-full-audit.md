@@ -348,3 +348,19 @@ Source: [Official Docker Hub Python 3.12 Alpine image details](https://hub.docke
 ### Current-head verification after audit correction
 
 For commit `40e5c81970551547d3c0ddc81ccb48d853e72c4c`, ECC CI #891 and Security Scan #702 both completed successfully. CI passed frontend build, shell validation, backend tests and Docker build; the optional recovery-evidence job was skipped. Security passed Python dependency audit, frontend dependency audit and container scan. Artifact `15437495529` was downloaded and inspected: API image still has 53 HIGH records across 13 unique CVEs, 79 MEDIUM, 81 LOW and 13 UNKNOWN; no Python package findings; frontend image has no findings. The workflow's enforced container gate remains unfixed CRITICAL-only, so successful status does not mean all HIGH findings are resolved.
+
+
+### Security Scan #703 evidence and package-level triage
+
+For commit `191a7ea9a54803ca597b6e79ca4a2d604d5e9d9d`, Security Scan #703 completed successfully. Artifact `15437530907` was downloaded and inspected directly. API image report: 226 package vulnerability records (53 HIGH, 79 MEDIUM, 81 LOW, 13 UNKNOWN); Python package result set is empty; frontend report has no findings. The 53 HIGH records map to 13 distinct CVE IDs, not 53 separate CVEs.
+
+The HIGH inventory maps to these installed Debian packages:
+- util-linux family: `bsdutils`, `libblkid1`, `liblastlog2-2`, `libmount1`, `libsmartcols1`, `libuuid1`, `login`, `mount`, `util-linux` (four CVEs: `CVE-2026-76642`, `CVE-2026-78408`, `CVE-2026-78409`, `CVE-2026-78410`);
+- SQLite: `libsqlite3-0` (three CVEs: `CVE-2026-119373`, `CVE-2026-119374`, `CVE-2026-119379`);
+- OpenSSL: `libssl3t64`, `openssl`, `openssl-provider-legacy` (two CVEs: `CVE-2026-107494`, `CVE-2026-124709`);
+- ncurses: `libncursesw6`, `libtinfo6`, `ncurses-base`, `ncurses-bin` (`CVE-2025-69720`);
+- systemd libraries: `libsystemd0`, `libudev1` (`CVE-2026-16742`);
+- ACL library: `libacl1` (`CVE-2026-54369`);
+- Perl base: `perl-base` (`CVE-2026-9538`).
+
+Trivy's report gives no fixed version for these HIGH records in the installed Debian trixie package set. This does not establish that every vulnerable code path is reachable from ECC. It also does not justify deleting libraries blindly: SQLite is used by the application's documented local/test fallback, OpenSSL libraries support TLS/cryptographic operations, and util-linux/ncurses/systemd/ACL packages may be pulled transitively by the base image. A removal experiment must first establish package ownership and ELF/runtime dependencies, then run container startup, readiness, migration, PostgreSQL integration, MFA and backup tests. Keep the image unchanged until such a candidate passes those checks and a fresh scan.
