@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi import HTTPException
 
 from app.main import (
+    AuditEvent,
     AuthSession,
     Base,
     MfaCredential,
@@ -16,6 +17,7 @@ from app.main import (
     User,
     UserRole,
     password_hash,
+    record_audit as persist_audit,
 )
 from app.mfa import generate_totp_secret, totp_code, verify_totp
 from app.mfa_crypto import MFAEncryptionKeyring
@@ -258,9 +260,16 @@ def test_disabling_mfa_rolls_back_all_changes_when_audit_write_fails(
     session.add(auth_session)
     session.commit()
     original_token_version = user.token_version
+    initial_audit_ids = set(session.scalars(select(AuditEvent.id)).all())
+
+    audit_calls = 0
 
     def fail_audit(*args, **kwargs):
-        raise RuntimeError("simulated audit persistence failure")
+        nonlocal audit_calls
+        audit_calls += 1
+        if audit_calls == 2:
+            raise RuntimeError("simulated audit persistence failure")
+        persist_audit(*args, **kwargs)
 
     monkeypatch.setattr("app.mfa_enrollment.record_audit", fail_audit)
     next_step = now + timedelta(seconds=30)
@@ -292,6 +301,7 @@ def test_disabling_mfa_rolls_back_all_changes_when_audit_write_fails(
     ).all()
     assert len(recovery_codes) == 10
     assert all(item.consumed_at is None for item in recovery_codes)
+    assert set(verification_session.scalars(select(AuditEvent.id)).all()) == initial_audit_ids
     verification_session.close()
 
 
@@ -313,9 +323,16 @@ def test_confirming_mfa_rolls_back_when_audit_write_fails(enrollment_context, mo
     session.add(auth_session)
     session.commit()
     initial_token_version = user.token_version
+    initial_audit_ids = set(session.scalars(select(AuditEvent.id)).all())
+
+    audit_calls = 0
 
     def fail_audit(*args, **kwargs):
-        raise RuntimeError("simulated audit persistence failure")
+        nonlocal audit_calls
+        audit_calls += 1
+        if audit_calls == 2:
+            raise RuntimeError("simulated audit persistence failure")
+        persist_audit(*args, **kwargs)
 
     monkeypatch.setattr(enrollment_module, "record_audit", fail_audit)
     with pytest.raises(RuntimeError, match="simulated audit persistence failure"):
@@ -341,6 +358,7 @@ def test_confirming_mfa_rolls_back_when_audit_write_fails(enrollment_context, mo
     assert verified_user.token_version == initial_token_version
     assert verified_auth_session is not None
     assert verified_auth_session.revoked_at is None
+    assert set(verification_session.scalars(select(AuditEvent.id)).all()) == initial_audit_ids
     verification_session.close()
 
 
@@ -378,10 +396,17 @@ def test_recovery_code_regeneration_rolls_back_when_audit_write_fails(
         ).all()
     }
     initial_token_version = user.token_version
+    initial_audit_ids = set(session.scalars(select(AuditEvent.id)).all())
     next_step = now + timedelta(seconds=30)
 
+    audit_calls = 0
+
     def fail_audit(*args, **kwargs):
-        raise RuntimeError("simulated audit persistence failure")
+        nonlocal audit_calls
+        audit_calls += 1
+        if audit_calls == 2:
+            raise RuntimeError("simulated audit persistence failure")
+        persist_audit(*args, **kwargs)
 
     monkeypatch.setattr(enrollment_module, "record_audit", fail_audit)
     with pytest.raises(RuntimeError, match="simulated audit persistence failure"):
@@ -417,4 +442,5 @@ def test_recovery_code_regeneration_rolls_back_when_audit_write_fails(
     assert verified_user.token_version == initial_token_version
     assert verified_auth_session is not None
     assert verified_auth_session.revoked_at is None
+    assert set(verification_session.scalars(select(AuditEvent.id)).all()) == initial_audit_ids
     verification_session.close()
