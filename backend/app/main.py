@@ -16,6 +16,7 @@ from uuid import uuid4
 import jwt
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
@@ -1008,7 +1009,20 @@ app = FastAPI(
     title="Enterprise Control Center API",
     version="0.2.0",
     description="Early-development API for organization-scoped IT asset inventory.",
+    docs_url=None,
 )
+
+@app.get("/docs", include_in_schema=False)
+async def swagger_ui():
+    """Serve Swagger UI using same-origin, version-pinned frontend assets."""
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url or "/openapi.json",
+        title=f"{app.title} - Swagger UI",
+        swagger_js_url="/swagger-ui/swagger-ui-bundle.js",
+        swagger_css_url="/swagger-ui/swagger-ui.css",
+        swagger_favicon_url="/swagger-ui/favicon-32x32.png",
+    )
+
 
 allowed_origins = [
     origin.strip()
