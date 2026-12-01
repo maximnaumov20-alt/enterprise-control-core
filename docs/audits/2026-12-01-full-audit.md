@@ -364,3 +364,12 @@ The HIGH inventory maps to these installed Debian packages:
 - Perl base: `perl-base` (`CVE-2026-9538`).
 
 Trivy's report gives no fixed version for these HIGH records in the installed Debian trixie package set. This does not establish that every vulnerable code path is reachable from ECC. It also does not justify deleting libraries blindly: SQLite is used by the application's documented local/test fallback, OpenSSL libraries support TLS/cryptographic operations, and util-linux/ncurses/systemd/ACL packages may be pulled transitively by the base image. A removal experiment must first establish package ownership and ELF/runtime dependencies, then run container startup, readiness, migration, PostgreSQL integration, MFA and backup tests. Keep the image unchanged until such a candidate passes those checks and a fresh scan.
+
+
+### Container severity gate policy change
+
+The Security Scan workflow now blocks HIGH and CRITICAL findings when Trivy reports a fixed version, for both API and frontend images. It also writes a per-image summary of HIGH/CRITICAL findings without a published fix to the GitHub Actions run summary, while retaining full JSON reports and SBOM artifacts. This replaces the previous CRITICAL-only blocking gate.
+
+Unfixed HIGH/CRITICAL findings are not automatically accepted by a passing workflow. The security policy now requires each such finding to be remediated, shown not applicable with evidence, or formally risk-accepted before production release with rationale, compensating controls, owner and review/expiry date. A green workflow only means no known fixed HIGH/CRITICAL findings blocked the scanned images at that point in time; it is not production approval.
+
+The policy/workflow change is newly committed and requires fresh CI/security validation on the resulting PR head. No conclusion about its success is made until those checks finish.
