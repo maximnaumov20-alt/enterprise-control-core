@@ -29,7 +29,7 @@
 - [ ] Define HIGH/CRITICAL and unfixed vulnerability handling; maintain scheduled digest updates and image provenance review
 - [ ] Pin and hash-lock CI security scanner tooling (including pip-audit) and record tool versions
 - [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed refreshed base digest
-- [ ] Independent security review and penetration testing
+- [ ] Optional external penetration test / security assessment when resources are available; record scope and findings. The project uses documented maintainer self-review and exact-head CI as its single-maintainer controls; no independent approval is expected.
 
 ## Licensing and release governance
 - [ ] Complete third-party dependency and bundled-asset licence/provenance audit
