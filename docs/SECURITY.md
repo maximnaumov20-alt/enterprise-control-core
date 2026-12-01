@@ -43,3 +43,11 @@ ECC remains an early-development project and is not production-certified. Do not
 ## Vulnerability reporting
 
 A private vulnerability reporting channel has not yet been confirmed. Do not publish exploit details in a public issue. Enable GitHub private vulnerability reporting or publish a dedicated security contact before inviting external users or contributors.
+
+## Container vulnerability policy
+
+- CI fails when Trivy reports a HIGH or CRITICAL container finding with a published fixed version. The gate applies to both API and frontend images and uses the scanner's `--ignore-unfixed` filter.
+- CI also publishes a per-image summary of HIGH/CRITICAL findings for which Trivy reports no fixed version, alongside the full JSON reports and SBOMs.
+- An unfixed finding is **not automatically accepted** merely because CI passes. Before production release, each unfixed HIGH/CRITICAL finding must be remediated, shown to be not applicable with documented evidence, or explicitly risk-accepted by the release owner with rationale, compensating controls, owner and review/expiry date.
+- A green workflow means no *known fixed* HIGH/CRITICAL finding blocked the image at scan time. It does not mean the image has no vulnerabilities and is not production approval.
+- Review scanner database freshness, upstream advisories and image provenance as part of scheduled dependency updates.
