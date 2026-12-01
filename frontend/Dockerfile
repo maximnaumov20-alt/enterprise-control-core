@@ -15,3 +15,9 @@ COPY docker-entrypoint.d/30-configure-trusted-proxies.sh /docker-entrypoint.d/30
 RUN chmod 755 /docker-entrypoint.d/30-configure-trusted-proxies.sh \
     && touch /etc/nginx/trusted-proxies.conf
 EXPOSE 80
+
+# Fetch an exact Swagger UI distribution release into the static image.
+# npm pack verifies the registry tarball integrity and avoids a floating tag.
+RUN npm pack --ignore-scripts --silent swagger-ui-dist@5.36.0 --pack-destination /tmp \
+    && mkdir -p /tmp/swagger-ui \
+    && tar -xzf /tmp/swagger-ui-dist-5.36.0.tgz -C /tmp/swagger-ui --strip-components=1
