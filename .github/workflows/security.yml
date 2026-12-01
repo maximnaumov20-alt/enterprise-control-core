@@ -9,6 +9,11 @@ on:
     - cron: "23 6 * * 1"
   workflow_dispatch:
 
+# Cancel obsolete runs for the same PR/ref; keep the newest commit's checks.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
