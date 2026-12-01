@@ -318,3 +318,20 @@ Official package-status references:
 
 **Assessment:** The package count in Trivy overstates the number of unique underlying issues because one source-package CVE can be reported against several installed binary packages. However, the tracker confirms genuine unresolved Debian 13 findings. Do not waive these solely because the package maintainer has not yet published a DSA. The image remains unsuitable for a production security sign-off until each finding is assessed for reachability/exposure and either fixed, removed through a tested image design, or formally risk-accepted with an expiry and compensating controls.
 
+
+
+### Exact CVE inventory from the latest API image report
+
+The 53 HIGH Trivy records represent **13 distinct CVE identifiers**, repeated across packages belonging to the same Debian source packages. The latest artifact confirms this exact set:
+
+- util-linux: `CVE-2026-76642`, `CVE-2026-78408`, `CVE-2026-78409`, `CVE-2026-78410`
+- OpenSSL: `CVE-2026-107494`, `CVE-2026-124709`
+- SQLite: `CVE-2026-119373`, `CVE-2026-119374`, `CVE-2026-119379`
+- ncurses: `CVE-2025-69720`
+- systemd: `CVE-2026-16742`
+- Perl Archive-Tar: `CVE-2026-9538`
+- acl: `CVE-2026-54369`
+
+The acl tracker was checked separately after the earlier cross-check: Debian trixie is marked vulnerable for `CVE-2026-54369`, with no DSA; the tracker lists the fix in forky/sid at acl 2.4.0-1. This CVE was omitted from the earlier prose list, so this section is the corrected inventory.
+
+The CI run on audit commit `a967913f3e10d518bbae898f789e6fc04e1fb4d3` subsequently completed: ECC CI #890 passed (frontend build, shell validation, backend tests and Docker build); the recovery-evidence job was skipped. Security Scan #701 passed and published artifact `15437465368`. The artifact independently confirms 53 HIGH package records / 13 unique CVEs in the API image, zero Python-package findings, and zero frontend findings. The CRITICAL-only gate remains unchanged.
