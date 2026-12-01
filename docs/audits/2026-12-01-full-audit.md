@@ -373,3 +373,13 @@ The Security Scan workflow now blocks HIGH and CRITICAL findings when Trivy repo
 Unfixed HIGH/CRITICAL findings are not automatically accepted by a passing workflow. The security policy now requires each such finding to be remediated, shown not applicable with evidence, or formally risk-accepted before production release with rationale, compensating controls, owner and review/expiry date. A green workflow only means no known fixed HIGH/CRITICAL findings blocked the scanned images at that point in time; it is not production approval.
 
 The policy/workflow change is newly committed and requires fresh CI/security validation on the resulting PR head. No conclusion about its success is made until those checks finish.
+
+
+### Additional CI and build reproducibility findings
+
+A follow-up review of the current PR branch found two reproducibility gaps that should remain visible rather than being hidden by the immutable action and image pins:
+
+- The Python dependency audit job installs `pip-audit` using `python -m pip install --upgrade pip-audit`. Neither the tool version nor its transitive dependencies are locked or hash-verified. This makes the scanner toolchain mutable between runs and weakens forensic comparison of scan results. Pin the toolchain (preferably in a dedicated hash-locked CI tools file) and record the scanner version in the run summary.
+- The API Dockerfile pins its initial Python base image digest but runs `apt-get update && apt-get upgrade -y` against live Debian repositories. This intentionally picks up current security updates, but means identical source commits can produce different image contents over time. A production release process should use a controlled Debian snapshot or an explicitly refreshed base-image digest/package lock, then rebuild and scan on a scheduled cadence. Do not remove the security upgrade without replacing it with a controlled update mechanism.
+
+These are reproducibility and supply-chain evidence gaps, not confirmed exploitable vulnerabilities. The current successful CI runs validate the tested builds only; they do not prove bit-for-bit reproducibility. Track both items before release hardening.
