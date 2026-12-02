@@ -3935,3 +3935,95 @@ def test_asset_endpoints_do_not_disclose_or_mutate_another_tenant_asset(
         assert stored.organization_id == other_organization_id
         assert stored.name == "Tenant B confidential asset"
         assert stored.asset_tag == "TENANT-B-SECRET-001"
+
+
+def test_maintenance_and_software_license_endpoints_enforce_tenant_isolation(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert other_admin is not None
+        foreign_asset = main.Asset(
+            organization_id=other_admin.organization_id,
+            name="Tenant B maintenance asset",
+            asset_tag="TENANT-B-MAINT-001",
+            category="Server",
+        )
+        session.add(foreign_asset)
+        session.flush()
+
+        foreign_request = main.MaintenanceRequest(
+            organization_id=other_admin.organization_id,
+            asset_id=foreign_asset.id,
+            requested_by_user_id=other_admin.id,
+            title="Tenant B confidential maintenance request",
+            description="Tenant B only",
+            priority=main.MaintenancePriority.normal,
+        )
+        foreign_license = main.SoftwareLicense(
+            organization_id=other_admin.organization_id,
+            name="Tenant B confidential software license",
+            publisher="Private Publisher",
+            license_type=main.SoftwareLicenseType.perpetual,
+            license_reference="TENANT-B-LIC-001",
+            seats_total=25,
+            seats_used=3,
+            status=main.SoftwareLicenseStatus.active,
+        )
+        session.add_all([foreign_request, foreign_license])
+        session.commit()
+        foreign_request_id = foreign_request.id
+        foreign_license_id = foreign_license.id
+        foreign_asset_id = foreign_asset.id
+        other_organization_id = other_admin.organization_id
+
+    maintenance_list = client.get("/api/v1/maintenance-requests")
+    assert maintenance_list.status_code == 200
+    assert all(item["id"] != foreign_request_id for item in maintenance_list.json())
+    assert all(
+        "Tenant B confidential maintenance request" not in str(item)
+        for item in maintenance_list.json()
+    )
+    maintenance_detail = client.get(
+        f"/api/v1/maintenance-requests/{foreign_request_id}"
+    )
+    assert maintenance_detail.status_code == 404
+    maintenance_update = client.patch(
+        f"/api/v1/maintenance-requests/{foreign_request_id}",
+        json={"expected_version": 1, "title": "Cross-tenant overwrite"},
+    )
+    assert maintenance_update.status_code == 404
+
+    license_list = client.get("/api/v1/software-licenses")
+    assert license_list.status_code == 200
+    assert all(item["id"] != foreign_license_id for item in license_list.json())
+    assert all("TENANT-B-LIC-001" not in str(item) for item in license_list.json())
+    license_detail = client.get(
+        f"/api/v1/software-licenses/{foreign_license_id}"
+    )
+    assert license_detail.status_code == 404
+    license_update = client.patch(
+        f"/api/v1/software-licenses/{foreign_license_id}",
+        json={"expected_version": 1, "name": "Cross-tenant overwrite"},
+    )
+    assert license_update.status_code == 404
+    license_delete = client.delete(
+        f"/api/v1/software-licenses/{foreign_license_id}"
+    )
+    assert license_delete.status_code == 404
+
+    with client.app.state.test_session_factory() as session:
+        stored_request = session.get(main.MaintenanceRequest, foreign_request_id)
+        stored_license = session.get(main.SoftwareLicense, foreign_license_id)
+        stored_asset = session.get(main.Asset, foreign_asset_id)
+        assert stored_request is not None
+        assert stored_request.organization_id == other_organization_id
+        assert stored_request.title == "Tenant B confidential maintenance request"
+        assert stored_license is not None
+        assert stored_license.organization_id == other_organization_id
+        assert stored_license.name == "Tenant B confidential software license"
+        assert stored_license.license_reference == "TENANT-B-LIC-001"
+        assert stored_asset is not None
+        assert stored_asset.organization_id == other_organization_id
