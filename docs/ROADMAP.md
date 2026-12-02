@@ -24,13 +24,13 @@
 - [x] Tenant-scoped SHA-256 audit event hash chain, historical backfill and administrator integrity verification (PR #212)
 - [ ] Independent immutable anchoring of audit chain-head hashes and controlled retention
 - [ ] HTTPS, secrets management, restrictive network policy, monitoring, alerting and incident procedures
-- [ ] Incremental extraction of modules from `backend/app/main.py`
+- [x] Add Compose `no-new-privileges` and drop all Linux capabilities from API/migration/bootstrap-admin containers (PR #223)\n- [ ] Incremental extraction of modules from `backend/app/main.py`
 - [ ] Installation and upgrade documentation
 - [ ] Triage each distinct HIGH/CRITICAL container CVE for applicability, reachability, remediation or documented time-bounded risk acceptance
 - [ ] Pin and hash-lock CI security scanner tooling (including pip-audit transitive dependencies) and record tool versions
 - [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed immutable package strategy
 - [ ] Add OpenAPI-driven API scanning and authenticated tenant-boundary coverage before any active scan or release gate
-- [ ] Pin the ZAP scanner container by immutable digest and validate Swagger UI in a real browser
+- [x] Pin the ZAP scanner container by immutable digest (PR #223); [ ] validate Swagger UI rendering and interaction in a real browser
 - [ ] Optional external penetration test / security assessment when resources are available; record scope and findings. The project uses documented maintainer self-review and exact-head CI as its single-maintainer controls; no independent approval is expected.
 
 ## Licensing and release governance
@@ -59,4 +59,4 @@ Commercial functionality must not be represented as implemented until it exists,
 - PR #215 added user role and activation audit events.
 - PR #216 persisted active-session revocation on password change and user deactivation.
 
-PRs #222 and #223 remain open and are not part of `main`. PR #223 contains login-throttling hardening, immutable references for GitHub Actions and container images, SBOM/vulnerability reporting and passive ZAP scanning. Its exact-head validation and outstanding limitations are recorded in [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-02 audit follow-up](audits/2026-12-02-follow-up.md). Do not treat PR-branch changes as integrated until merged.
+PRs #222 and #223 remain open and are not part of `main`. PR #223 contains login-throttling hardening, immutable references for GitHub Actions and container images (including ZAP), SBOM/vulnerability reporting, passive ZAP scanning, Compose privilege hardening and additional tenant/role regression coverage. Its latest exact-head workflows passed on `f40613997b79fc9b980af3f113b0fa59a2399379`. Its exact-head validation and outstanding limitations are recorded in [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-02 audit follow-up](audits/2026-12-02-follow-up.md). Do not treat PR-branch changes as integrated until merged.

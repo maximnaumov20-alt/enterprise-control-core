@@ -14,7 +14,7 @@
 - MFA enrollment, second-factor login, recovery-code lifecycle, account-scoped throttling, session invalidation and frontend controls are implemented. PostgreSQL MFA API end-to-end coverage was added in PR #209.
 - PRs #213–#216 added documentation follow-up, password-authentication audit events, user role/activation audit events and persisted session revocation on password change/deactivation.
 - PR #148's archival branch remains intentionally preserved because it contains useful legacy work and a conflicting migration. Do not merge it wholesale.
-- The seven required CI/security checks are: `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`.
+- The core CI and security checks are `test`, `frontend-build`, `docker-build`, `shell-validation`, `Python dependency audit`, `Frontend dependency audit`, and `Container image vulnerability scan`. Passive ZAP Baseline is a separate workflow and is report-only.
 
 ## Open pull requests (not part of main)
 
@@ -26,18 +26,18 @@ Adds test-only coverage for rollback when audit persistence fails during MFA dis
 
 ### PR #223 - audit and security hardening
 
-Head: `e559a05b7a674dc88e4692405e71bdb72a880ffc`.
+Head: `f40613997b79fc9b980af3f113b0fa59a2399379`.
 
-Contains password-login IP/account throttling, supply-chain pinning, SBOM and vulnerability artifacts, ZAP Baseline, local Swagger UI assets and audit/documentation updates.
+Contains password-login IP/account throttling, immutable GitHub Action and container-image references, SBOM/vulnerability artifacts, passive ZAP Baseline, local Swagger UI assets, bounded-memory audit-chain verification, tenant/role regression tests, and Compose container hardening (`no-new-privileges`; capability drops for API/migrate/bootstrap-admin). The latest documentation commit also reconciles security policy and scanner coverage.
 
 Exact-head results:
-- [ECC CI #920](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46686327215): success.
-- [Security Scan #731](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46686326637): success.
-- [ZAP Baseline #14](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46686326759): success.
+- [ECC CI #46901594518](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901594518): success. Backend tests, shell validation, frontend build, Docker build and PostgreSQL Compose smoke test passed.
+- [Security Scan #46901592713](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901592713): success. Python/frontend dependency audits and container vulnerability scan passed; SBOM and vulnerability evidence were published.
+- [ZAP Baseline #46901592621](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901592621): success. Frontend scan: 0 FAIL, 2 warning types, 66 PASS. Swagger UI: 0 FAIL, 4 warning types, 64 PASS. Warnings include cacheability, modern-app detection, `style-src 'unsafe-inline'`, and timestamp disclosure. Passive, unauthenticated, report-only.
 
 ZAP remains unauthenticated, passive and report-only. Its current run reported 0 FAIL for both targets; Swagger UI still has a `style-src unsafe-inline` warning. See [DAST coverage and limitations](SECURITY-TESTING.md).
 
-Both PRs remain open and unmerged. Do not treat their changes as part of main until merged.
+Both PRs remain open and unmerged. PR #223's latest exact-head results above apply only to its branch. Do not treat its changes as part of main until merged.
 
 ## Audit integrity status
 
@@ -70,3 +70,8 @@ No numeric readiness percentage is assigned. ECC is not production-ready.
 ## Branch hygiene
 
 The PR #148 archive branch is intentionally retained for selective extraction only. Merged source branches may remain remotely because the available GitHub connector does not expose a branch-delete operation. Do not delete the archive or any branch without exact-SHA, open-PR and dependency checks.
+
+
+## Documentation maintenance
+
+The canonical documentation index is [docs/README.md](README.md). Historical audit reports are retained as point-in-time records; the project status page and latest audit follow-up identify the current branch head and validation evidence. Do not use an older audit snapshot as the live project status.

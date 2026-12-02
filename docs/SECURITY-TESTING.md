@@ -13,7 +13,7 @@ The `ECC ZAP Baseline` workflow runs on pull requests to `main`, pushes to `main
 - Disables automatic issue creation. Reports are attached to the workflow run as artifacts.
 - Tears down the disposable Compose stack and its temporary volume even when a scan step fails.
 
-The GitHub Action is pinned to commit `de8ad967d3548d44ef623df22cf95c3b0baf8b25` (release v0.15.0). The official ZAP container currently uses the upstream `ghcr.io/zaproxy/zaproxy:stable` tag, which is mutable. Pinning the scanner image digest remains a supply-chain hardening item.
+The GitHub Action is pinned to commit `de8ad967d3548d44ef623df22cf95c3b0baf8b25` (release v0.15.0). The scanner container is pinned to immutable image-index digest `zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c`, also recorded in [CONTAINER-IMAGE-PINS.md](CONTAINER-IMAGE-PINS.md). Both references require periodic reviewed updates.
 
 ### Initial rollout policy
 
@@ -50,15 +50,9 @@ The current docs route serves Swagger UI assets and its initializer from same-or
 
 This is a report-only scan. The successful workflow status does not mean all warnings are fixed or all security risks are resolved. No browser-based Swagger UI interaction test is confirmed.
 
-### Current exact-head CI evidence
+### Previous exact-head CI evidence
 
-PR #223 head `e559a05b7a674dc88e4692405e71bdb72a880ffc`:
-
-- [ECC CI #920](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46686327215): success.
-- [Security Scan #731](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46686326637): success.
-- [ZAP Baseline #14](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46686326759): success.
-
-These results apply to the stated PR head, not to `main`. PR #223 remains open and unmerged.
+The results above apply to the stated historical PR head, not to `main`. PR #223 remains open and unmerged.
 
 ### Container scan context
 
@@ -74,3 +68,14 @@ An earlier API container report contained 53 HIGH OS-package records across 13 d
 6. Only then define a fail threshold based on confirmed findings and reviewed ZAP rule IDs.
 
 See [the 2026-12-02 audit follow-up](audits/2026-12-02-follow-up.md) for reconciled PR state and remaining risks.
+
+
+### Latest PR #223 exact-head evidence: 2026-12-02
+
+Head: `f40613997b79fc9b980af3f113b0fa59a2399379`.
+
+- [ECC CI run #46901594518](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901594518): success. Backend tests, frontend build, shell validation, Docker build and PostgreSQL Compose smoke test passed.
+- [Security Scan run #46901592713](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901592713): success. Python and frontend dependency audits and container vulnerability scan passed.
+- [ZAP Baseline run #46901592621](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901592621): success. Frontend: **0 FAIL, 2 warning types, 66 PASS** (cacheability and modern web application detection). Swagger UI: **0 FAIL, 4 warning types, 64 PASS** (cacheability, `style-src 'unsafe-inline'`, Unix timestamp disclosure in bundled Swagger UI JavaScript, and modern web application detection).
+
+The scans remain unauthenticated, passive and report-only. No OpenAPI import, authenticated tenant-boundary test, MFA flow, or active scan is performed. These results apply to PR #223 only; they do not represent merged `main` or production certification.
