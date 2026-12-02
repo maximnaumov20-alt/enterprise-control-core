@@ -4027,3 +4027,90 @@ def test_maintenance_and_software_license_endpoints_enforce_tenant_isolation(
         assert stored_license.license_reference == "TENANT-B-LIC-001"
         assert stored_asset is not None
         assert stored_asset.organization_id == other_organization_id
+
+
+def test_employee_and_department_endpoints_enforce_tenant_isolation(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert other_admin is not None
+        foreign_department = main.Department(
+            organization_id=other_admin.organization_id,
+            name="Tenant B confidential department",
+            code="TENANT-B-HR",
+        )
+        session.add(foreign_department)
+        session.flush()
+        foreign_employee = main.Employee(
+            organization_id=other_admin.organization_id,
+            department_id=foreign_department.id,
+            employee_number="TENANT-B-EMP-001",
+            full_name="Tenant B Confidential Employee",
+            email="tenant-b-employee@example.com",
+            job_title="Private role",
+        )
+        session.add(foreign_employee)
+        session.commit()
+        foreign_department_id = foreign_department.id
+        foreign_employee_id = foreign_employee.id
+        other_organization_id = other_admin.organization_id
+
+    department_list = client.get("/api/v1/departments")
+    assert department_list.status_code == 200
+    assert all(item["id"] != foreign_department_id for item in department_list.json())
+    assert all("TENANT-B-HR" not in str(item) for item in department_list.json())
+
+    department_update = client.patch(
+        f"/api/v1/departments/{foreign_department_id}",
+        json={"expected_version": 1, "name": "Cross-tenant overwrite"},
+    )
+    assert department_update.status_code == 404
+    department_delete = client.delete(
+        f"/api/v1/departments/{foreign_department_id}"
+    )
+    assert department_delete.status_code == 404
+
+    employee_list = client.get("/api/v1/employees")
+    assert employee_list.status_code == 200
+    assert all(item["id"] != foreign_employee_id for item in employee_list.json())
+    assert all("TENANT-B-EMP-001" not in str(item) for item in employee_list.json())
+    assert all(
+        "Tenant B Confidential Employee" not in str(item)
+        for item in employee_list.json()
+    )
+
+    employee_update = client.patch(
+        f"/api/v1/employees/{foreign_employee_id}",
+        json={"expected_version": 1, "full_name": "Cross-tenant overwrite"},
+    )
+    assert employee_update.status_code == 404
+    employee_delete = client.delete(
+        f"/api/v1/employees/{foreign_employee_id}"
+    )
+    assert employee_delete.status_code == 404
+
+    cross_tenant_department_create = client.post(
+        "/api/v1/employees",
+        json={
+            "employee_number": "TENANT-A-CROSS-001",
+            "full_name": "Invalid cross-tenant assignment",
+            "department_id": foreign_department_id,
+        },
+    )
+    assert cross_tenant_department_create.status_code == 422
+
+    with client.app.state.test_session_factory() as session:
+        stored_department = session.get(main.Department, foreign_department_id)
+        stored_employee = session.get(main.Employee, foreign_employee_id)
+        assert stored_department is not None
+        assert stored_department.organization_id == other_organization_id
+        assert stored_department.name == "Tenant B confidential department"
+        assert stored_department.code == "TENANT-B-HR"
+        assert stored_employee is not None
+        assert stored_employee.organization_id == other_organization_id
+        assert stored_employee.department_id == foreign_department_id
+        assert stored_employee.employee_number == "TENANT-B-EMP-001"
+        assert stored_employee.full_name == "Tenant B Confidential Employee"
