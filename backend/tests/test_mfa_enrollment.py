@@ -493,18 +493,12 @@ def test_mfa_disable_http_request_rolls_back_when_audit_write_fails(
         bind=session.get_bind(), autoflush=False, expire_on_commit=False
     )
 
-    def override_get_session():
-        with request_factory() as request_session:
-            yield request_session
+    # Exercise the real get_session dependency while directing it to the isolated test DB.
+    monkeypatch.setattr(main_module, "SessionLocal", request_factory)
 
     def override_current_user(request_session=Depends(main_module.get_session)):
         return request_session.get(User, user.id)
 
-    monkeypatch.setitem(
-        main_module.app.dependency_overrides,
-        main_module.get_session,
-        override_get_session,
-    )
     monkeypatch.setitem(
         main_module.app.dependency_overrides,
         main_module.get_current_user,
