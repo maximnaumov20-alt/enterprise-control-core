@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import HTMLResponse
@@ -7,8 +8,8 @@ from sqlalchemy import select
 
 def create_system_router(
     *,
-    engine,
-    redis_client,
+    engine: Callable[[], Any],
+    redis_client: Callable[[], Any],
     auth_rate_limit_require_redis: Callable[[], bool],
     mfa_rate_limit_require_redis: Callable[[], bool],
 ) -> APIRouter:
@@ -70,7 +71,7 @@ def create_system_router(
         checks = {"database": "ok", "redis": "not_configured"}
     
         try:
-            with engine.connect() as connection:
+            with engine().connect() as connection:
                 connection.execute(select(1))
         except Exception:
             checks["database"] = "unavailable"
@@ -79,9 +80,10 @@ def create_system_router(
                 detail={"status": "not_ready", "checks": checks},
             )
     
-        if redis_client is not None:
+        configured_redis = redis_client()
+        if configured_redis is not None:
             try:
-                redis_client.ping()
+                configured_redis.ping()
                 checks["redis"] = "ok"
             except Exception:
                 checks["redis"] = "unavailable"
