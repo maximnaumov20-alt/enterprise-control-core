@@ -5,7 +5,10 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
+from fastapi.testclient import TestClient
+
+import app.main as main_module
 
 from app.main import (
     AuditEvent,
@@ -444,3 +447,99 @@ def test_recovery_code_regeneration_rolls_back_when_audit_write_fails(
     assert verified_auth_session.revoked_at is None
     assert set(verification_session.scalars(select(AuditEvent.id)).all()) == initial_audit_ids
     verification_session.close()
+
+def test_mfa_disable_http_request_rolls_back_when_audit_write_fails(
+    enrollment_context, monkeypatch: pytest.MonkeyPatch
+):
+    session, user, limiter = enrollment_context
+    now = datetime.now(timezone.utc)
+    started = _start(session, user, limiter, now)
+    _confirm(session, user, limiter, started["secret"], now)
+    auth_session = AuthSession(
+        id=str(uuid4()),
+        organization_id=user.organization_id,
+        user_id=user.id,
+        token_version=user.token_version,
+        created_at=now,
+        last_seen_at=now,
+        expires_at=now + timedelta(minutes=20),
+    )
+    session.add(auth_session)
+    session.commit()
+
+    credential = session.get(MfaCredential, (user.organization_id, user.id))
+    assert credential is not None
+    initial_counter = credential.last_used_counter
+    initial_token_version = user.token_version
+    initial_audit_ids = set(session.scalars(select(AuditEvent.id)).all())
+
+    audit_calls = 0
+
+    def fail_second_audit_write(*args, **kwargs):
+        nonlocal audit_calls
+        audit_calls += 1
+        if audit_calls == 2:
+            raise RuntimeError("simulated audit persistence failure")
+        persist_audit(*args, **kwargs)
+
+    import app.mfa_enrollment as enrollment_module
+
+    monkeypatch.setattr(enrollment_module, "record_audit", fail_second_audit_write)
+    monkeypatch.setattr(main_module, "mfa_account_rate_limiter", limiter)
+
+    request_factory = sessionmaker(
+        bind=session.get_bind(), autoflush=False, expire_on_commit=False
+    )
+
+    def override_get_session():
+        with request_factory() as request_session:
+            yield request_session
+
+    def override_current_user(request_session=Depends(main_module.get_session)):
+        return request_session.get(User, user.id)
+
+    monkeypatch.setitem(
+        main_module.app.dependency_overrides,
+        main_module.get_session,
+        override_get_session,
+    )
+    monkeypatch.setitem(
+        main_module.app.dependency_overrides,
+        main_module.get_current_user,
+        override_current_user,
+    )
+
+    code = totp_code(started["secret"], timestamp=datetime.now(timezone.utc).timestamp())
+    with TestClient(main_module.app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/api/v1/auth/mfa/disable",
+            json={"current_password": "correct-password-123", "code": code},
+        )
+
+    assert response.status_code == 500
+    assert audit_calls == 2
+
+    with request_factory() as verification_session:
+        verified_user = verification_session.get(User, user.id)
+        verified_auth_session = verification_session.get(AuthSession, auth_session.id)
+        verified_credential = verification_session.get(
+            MfaCredential, (user.organization_id, user.id)
+        )
+        recovery_codes = verification_session.scalars(
+            select(MfaRecoveryCode).where(
+                MfaRecoveryCode.organization_id == user.organization_id,
+                MfaRecoveryCode.user_id == user.id,
+            )
+        ).all()
+
+        assert verified_user is not None
+        assert verified_user.token_version == initial_token_version
+        assert verified_auth_session is not None
+        assert verified_auth_session.revoked_at is None
+        assert verified_credential is not None
+        assert verified_credential.last_used_counter == initial_counter
+        assert len(recovery_codes) == 10
+        assert all(item.consumed_at is None for item in recovery_codes)
+        assert set(
+            verification_session.scalars(select(AuditEvent.id)).all()
+        ) == initial_audit_ids
