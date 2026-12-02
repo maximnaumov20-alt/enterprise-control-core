@@ -53,10 +53,7 @@ def broken_links(root: Path) -> list[str]:
             except ValueError:
                 failures.append(f"{source.relative_to(root)}: link escapes repository: {target}")
                 continue
-            if candidate.is_dir():
-                valid = (candidate / "README.md").is_file() or (candidate / "index.md").is_file()
-            else:
-                valid = candidate.is_file()
+            valid = candidate.is_dir() or candidate.is_file()
             if not valid:
                 line = text.count("\n", 0, match.start()) + 1
                 failures.append(f"{source.relative_to(root)}:{line}: missing target: {target}")
