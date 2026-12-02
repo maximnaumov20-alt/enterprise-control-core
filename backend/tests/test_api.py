@@ -4114,3 +4114,86 @@ def test_employee_and_department_endpoints_enforce_tenant_isolation(
         assert stored_employee.department_id == foreign_department_id
         assert stored_employee.employee_number == "TENANT-B-EMP-001"
         assert stored_employee.full_name == "Tenant B Confidential Employee"
+
+
+def test_updates_reject_cross_tenant_department_and_maintenance_assignee(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        admin = session.scalar(
+            select(User).where(User.email == "admin.a@example.com")
+        )
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert admin is not None
+        assert other_admin is not None
+
+        foreign_department = main.Department(
+            organization_id=other_admin.organization_id,
+            name="Foreign assignment target",
+            code="FOREIGN-TARGET",
+        )
+        own_asset = main.Asset(
+            organization_id=admin.organization_id,
+            name="Tenant A maintenance asset",
+            asset_tag="TENANT-A-MAINT-ASSIGN-001",
+            category="Server",
+        )
+        own_department = main.Department(
+            organization_id=admin.organization_id,
+            name="Tenant A department",
+            code="TENANT-A-DEPT",
+        )
+        session.add_all([foreign_department, own_asset, own_department])
+        session.flush()
+
+        own_employee = main.Employee(
+            organization_id=admin.organization_id,
+            department_id=own_department.id,
+            employee_number="TENANT-A-EMP-ASSIGN-001",
+            full_name="Tenant A Employee",
+        )
+        own_request = main.MaintenanceRequest(
+            organization_id=admin.organization_id,
+            asset_id=own_asset.id,
+            requested_by_user_id=admin.id,
+            title="Tenant A maintenance assignment test",
+            description="Synthetic test record",
+            priority=main.MaintenancePriority.normal,
+        )
+        session.add_all([own_employee, own_request])
+        session.commit()
+        foreign_department_id = foreign_department.id
+        own_employee_id = own_employee.id
+        own_request_id = own_request.id
+        foreign_user_id = other_admin.id
+        own_organization_id = admin.organization_id
+
+    employee_update = client.patch(
+        f"/api/v1/employees/{own_employee_id}",
+        json={
+            "expected_version": 1,
+            "department_id": foreign_department_id,
+        },
+    )
+    assert employee_update.status_code == 422
+
+    maintenance_update = client.patch(
+        f"/api/v1/maintenance-requests/{own_request_id}",
+        json={
+            "expected_version": 1,
+            "assigned_to_user_id": foreign_user_id,
+        },
+    )
+    assert maintenance_update.status_code == 422
+
+    with client.app.state.test_session_factory() as session:
+        employee = session.get(main.Employee, own_employee_id)
+        request_record = session.get(main.MaintenanceRequest, own_request_id)
+        assert employee is not None
+        assert employee.organization_id == own_organization_id
+        assert employee.department_id != foreign_department_id
+        assert request_record is not None
+        assert request_record.organization_id == own_organization_id
+        assert request_record.assigned_to_user_id is None
