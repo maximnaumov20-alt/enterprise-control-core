@@ -39,6 +39,9 @@ jobs:
       - name: Compile Python files
         run: python -m compileall -q backend/app backend/tests
 
+      - name: Validate Markdown links
+        run: python scripts/check_markdown_links.py
+
       - name: Run backup and restore regression tests
         run: |
           python scripts/tests/test_backup_postgres.py
