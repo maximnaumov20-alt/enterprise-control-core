@@ -142,6 +142,10 @@ jobs:
               assert not published, f"{name} must not publish host ports: {published}"
           assert "8000" in services["api"].get("expose", []), "API must remain reachable on the private Compose network"
           assert services["frontend"].get("environment", {}).get("ECC_TRUSTED_PROXY_CIDRS", "") == "", "Trusted proxies must be opt-in"
+          for name in services:
+              assert "no-new-privileges:true" in services[name].get("security_opt", []), f"{name} must enable no-new-privileges"
+          for name in ("migrate", "bootstrap-admin", "api"):
+              assert "ALL" in services[name].get("cap_drop", []), f"{name} must drop all Linux capabilities"
           '
 
           rm .env
