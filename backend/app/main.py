@@ -2564,9 +2564,12 @@ def verify_audit_event_integrity(
         select(AuditEvent)
         .where(AuditEvent.organization_id == admin.organization_id)
         .order_by(AuditEvent.id.asc())
-    ).all()
+        .execution_options(yield_per=500)
+    )
     expected_previous = GENESIS_HASH
-    for event_index, event in enumerate(events):
+    verified_events = 0
+    for event in events:
+        event_index = verified_events
         canonical = canonical_event_payload(
             organization_id=event.organization_id,
             actor_user_id=event.actor_user_id,
@@ -2584,7 +2587,8 @@ def verify_audit_event_integrity(
                 "first_invalid_event_id": event.id,
             }
         expected_previous = event.event_hash
-    return {"status": "valid", "verified_events": len(events), "first_invalid_event_id": None}
+        verified_events += 1
+    return {"status": "valid", "verified_events": verified_events, "first_invalid_event_id": None}
 
 
 @app.get("/api/v1/audit-events", tags=["audit"])
