@@ -3869,3 +3869,24 @@ def test_audit_integrity_endpoint_detects_event_tampering(client: TestClient) ->
     assert integrity.status_code == 200
     assert integrity.json()["status"] == "invalid"
     assert integrity.json()["first_invalid_event_id"] is not None
+
+def test_audit_integrity_verification_uses_bounded_batches(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_scalars = main.Session.scalars
+    observed_batch_size: int | None = None
+
+    def capture_batch_size(session, statement, *args, **kwargs):
+        nonlocal observed_batch_size
+        if getattr(statement, "get_execution_options", None):
+            options = statement.get_execution_options()
+            if "yield_per" in options:
+                observed_batch_size = options["yield_per"]
+        return original_scalars(session, statement, *args, **kwargs)
+
+    monkeypatch.setattr(main.Session, "scalars", capture_batch_size)
+    response = client.get("/api/v1/audit-events/integrity")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "valid"
+    assert observed_batch_size == 500
