@@ -4197,3 +4197,40 @@ def test_updates_reject_cross_tenant_department_and_maintenance_assignee(
         assert request_record is not None
         assert request_record.organization_id == own_organization_id
         assert request_record.assigned_to_user_id is None
+
+
+def test_audit_log_requires_admin_role_for_list_and_integrity(client: TestClient) -> None:
+    for role in ("editor", "viewer"):
+        use_role(client, role)
+        assert client.get("/api/v1/audit-events").status_code == 403
+        assert client.get("/api/v1/audit-events/integrity").status_code == 403
+
+
+def test_admin_cannot_read_or_modify_another_organizations_user(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        foreign_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert foreign_admin is not None
+        foreign_user_id = foreign_admin.id
+        foreign_organization_id = foreign_admin.organization_id
+        original_name = foreign_admin.full_name
+
+    users = client.get("/api/v1/users")
+    assert users.status_code == 200
+    assert all(user["id"] != foreign_user_id for user in users.json())
+    assert all(user["email"] != "admin.b@example.com" for user in users.json())
+
+    update = client.patch(
+        f"/api/v1/users/{foreign_user_id}",
+        json={"expected_version": 1, "full_name": "Cross-tenant user overwrite"},
+    )
+    assert update.status_code == 404
+
+    with client.app.state.test_session_factory() as session:
+        stored = session.get(User, foreign_user_id)
+        assert stored is not None
+        assert stored.organization_id == foreign_organization_id
+        assert stored.full_name == original_name
