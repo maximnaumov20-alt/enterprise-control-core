@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
@@ -7,8 +9,8 @@ def create_system_router(
     *,
     engine,
     redis_client,
-    auth_rate_limit_require_redis: bool,
-    mfa_rate_limit_require_redis: bool,
+    auth_rate_limit_require_redis: Callable[[], bool],
+    mfa_rate_limit_require_redis: Callable[[], bool],
 ) -> APIRouter:
     router = APIRouter()
 
@@ -87,7 +89,7 @@ def create_system_router(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail={"status": "not_ready", "checks": checks},
                 )
-        elif MFA_RATE_LIMIT_REQUIRE_REDIS or AUTH_RATE_LIMIT_REQUIRE_REDIS:
+        elif mfa_rate_limit_require_redis() or auth_rate_limit_require_redis():
             checks["redis"] = "required_but_not_configured"
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
