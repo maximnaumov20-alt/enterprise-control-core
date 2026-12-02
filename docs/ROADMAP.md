@@ -30,7 +30,7 @@
 - [ ] Pin and hash-lock CI security scanner tooling (including pip-audit transitive dependencies) and record tool versions
 - [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed immutable package strategy
 - [ ] Add OpenAPI-driven API scanning and authenticated tenant-boundary coverage before any active scan or release gate
-- [x] Pin the ZAP scanner container by immutable digest (PR #223); [ ] validate Swagger UI rendering and interaction in a real browser
+- [x] Pin the ZAP scanner container by immutable digest (PR #223)\n- [ ] Validate Swagger UI rendering and interaction in a real browser
 - [ ] Optional external penetration test / security assessment when resources are available; record scope and findings. The project uses documented maintainer self-review and exact-head CI as its single-maintainer controls; no independent approval is expected.
 
 ## Licensing and release governance
@@ -59,4 +59,4 @@ Commercial functionality must not be represented as implemented until it exists,
 - PR #215 added user role and activation audit events.
 - PR #216 persisted active-session revocation on password change and user deactivation.
 
-PRs #222 and #223 remain open and are not part of `main`. PR #223 contains login-throttling hardening, immutable references for GitHub Actions and container images (including ZAP), SBOM/vulnerability reporting, passive ZAP scanning, Compose privilege hardening and additional tenant/role regression coverage. Its latest exact-head workflows passed on `f40613997b79fc9b980af3f113b0fa59a2399379`. Its exact-head validation and outstanding limitations are recorded in [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-02 audit follow-up](audits/2026-12-02-follow-up.md). Do not treat PR-branch changes as integrated until merged.
+PRs #222 and #223 remain open and are not part of `main`. PR #223 contains login-throttling hardening, immutable references for GitHub Actions and container images (including ZAP), SBOM/vulnerability reporting, passive ZAP scanning, Compose privilege hardening and additional tenant/role regression coverage. Its latest exact-head workflows passed on `a1e43aac2acec3b1ed0ecb5d5699353fdff331c2` (CI #46902455654, Security #46902455668, ZAP #46902455540). Its exact-head validation and outstanding limitations are recorded in [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-02 audit follow-up](audits/2026-12-02-follow-up.md). Do not treat PR-branch changes as integrated until merged.

@@ -26,14 +26,14 @@ Adds test-only coverage for rollback when audit persistence fails during MFA dis
 
 ### PR #223 - audit and security hardening
 
-Head: `f40613997b79fc9b980af3f113b0fa59a2399379`.
+Head: `a1e43aac2acec3b1ed0ecb5d5699353fdff331c2`.
 
-Contains password-login IP/account throttling, immutable GitHub Action and container-image references, SBOM/vulnerability artifacts, passive ZAP Baseline, local Swagger UI assets, bounded-memory audit-chain verification, tenant/role regression tests, and Compose container hardening (`no-new-privileges`; capability drops for API/migrate/bootstrap-admin). The latest documentation commit also reconciles security policy and scanner coverage.
+Contains password-login IP/account throttling, immutable GitHub Action and container-image references, SBOM/vulnerability artifacts, passive ZAP Baseline, local Swagger UI assets, bounded-memory audit-chain verification, tenant/role regression tests, and Compose container hardening (`no-new-privileges`; capability drops for API/migrate/bootstrap-admin). Follow-up documentation commits reconcile project status, roadmap, security policy, DAST coverage and the documentation index.
 
 Exact-head results:
-- [ECC CI #46901594518](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901594518): success. Backend tests, shell validation, frontend build, Docker build and PostgreSQL Compose smoke test passed.
-- [Security Scan #46901592713](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901592713): success. Python/frontend dependency audits and container vulnerability scan passed; SBOM and vulnerability evidence were published.
-- [ZAP Baseline #46901592621](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46901592621): success. Frontend scan: 0 FAIL, 2 warning types, 66 PASS. Swagger UI: 0 FAIL, 4 warning types, 64 PASS. Warnings include cacheability, modern-app detection, `style-src 'unsafe-inline'`, and timestamp disclosure. Passive, unauthenticated, report-only.
+- [ECC CI #46902455654](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46902455654): success. Backend tests, shell validation, frontend build, Docker build and PostgreSQL Compose smoke test passed.
+- [Security Scan #46902455668](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46902455668): success. Python/frontend dependency audits and container vulnerability scan passed; SBOM and vulnerability evidence were published.
+- [ZAP Baseline #46902455540](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46902455540): success. Passive scans completed on frontend and Swagger UI; see the audit follow-up and DAST coverage document for warning breakdown. Warnings include cacheability, modern-app detection, `style-src 'unsafe-inline'`, and timestamp disclosure. Passive, unauthenticated, report-only.
 
 ZAP remains unauthenticated, passive and report-only. Its current run reported 0 FAIL for both targets; Swagger UI still has a `style-src unsafe-inline` warning. See [DAST coverage and limitations](SECURITY-TESTING.md).
 
