@@ -42,6 +42,9 @@ jobs:
       - name: Validate Markdown links
         run: python scripts/check_markdown_links.py
 
+      - name: Test Markdown link checker
+        run: python -m unittest scripts.tests.test_check_markdown_links -v
+
       - name: Run backup and restore regression tests
         run: |
           python scripts/tests/test_backup_postgres.py
