@@ -3890,3 +3890,48 @@ def test_audit_integrity_verification_uses_bounded_batches(
     assert response.status_code == 200
     assert response.json()["status"] == "valid"
     assert observed_batch_size == 500
+
+
+
+def test_asset_endpoints_do_not_disclose_or_mutate_another_tenant_asset(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert other_admin is not None
+        other_organization_id = other_admin.organization_id
+        foreign_asset = main.Asset(
+            organization_id=other_organization_id,
+            name="Tenant B confidential asset",
+            asset_tag="TENANT-B-SECRET-001",
+            category="Server",
+        )
+        session.add(foreign_asset)
+        session.commit()
+        foreign_asset_id = foreign_asset.id
+
+    listed = client.get("/api/v1/assets")
+    assert listed.status_code == 200
+    assert all(item["id"] != foreign_asset_id for item in listed.json())
+    assert all("TENANT-B-SECRET-001" not in str(item) for item in listed.json())
+
+    fetched = client.get(f"/api/v1/assets/{foreign_asset_id}")
+    assert fetched.status_code == 404
+
+    updated = client.patch(
+        f"/api/v1/assets/{foreign_asset_id}",
+        json={"expected_version": 1, "name": "Cross-tenant overwrite"},
+    )
+    assert updated.status_code == 404
+
+    deleted = client.delete(f"/api/v1/assets/{foreign_asset_id}")
+    assert deleted.status_code == 404
+
+    with client.app.state.test_session_factory() as session:
+        stored = session.get(main.Asset, foreign_asset_id)
+        assert stored is not None
+        assert stored.organization_id == other_organization_id
+        assert stored.name == "Tenant B confidential asset"
+        assert stored.asset_tag == "TENANT-B-SECRET-001"
