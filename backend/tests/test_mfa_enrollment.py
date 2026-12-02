@@ -505,7 +505,8 @@ def test_mfa_disable_http_request_rolls_back_when_audit_write_fails(
         override_current_user,
     )
 
-    code = totp_code(started["secret"], timestamp=datetime.now(timezone.utc).timestamp())
+    next_step = datetime.now(timezone.utc) + timedelta(seconds=30)
+    code = totp_code(started["secret"], timestamp=next_step.timestamp())
     with TestClient(main_module.app, raise_server_exceptions=False) as client:
         response = client.post(
             "/api/v1/auth/mfa/disable",
