@@ -472,6 +472,8 @@ def test_mfa_disable_http_request_rolls_back_when_audit_write_fails(
     initial_counter = credential.last_used_counter
     initial_token_version = user.token_version
     initial_audit_ids = set(session.scalars(select(AuditEvent.id)).all())
+    # Release the StaticPool connection before TestClient opens the request session.
+    session.commit()
 
     audit_calls = 0
 
