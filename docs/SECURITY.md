@@ -15,14 +15,15 @@ ECC remains an early-development project and is not production-certified. Do not
 - Tenant-scoped audit events are linked by SHA-256 hashes. Existing records are backfilled, writers serialize on the organization row on databases supporting row-level locks, and administrators can verify their organization's chain through `GET /api/v1/audit-events/integrity`.
 - PostgreSQL backups require encryption by default. Plaintext opt-out is intended only for isolated synthetic development/test use.
 - CI includes an encrypted PostgreSQL backup/restore drill using isolated temporary databases and synthetic data.
-- Python and frontend dependency audits and container vulnerability scans run in CI.
+- Python and frontend dependency audits and container vulnerability scans run in CI; the workflows publish vulnerability evidence and CycloneDX SBOMs.
+- Compose services enable `no-new-privileges`; API, migration and bootstrap-admin containers additionally drop all Linux capabilities. CI asserts these settings and runs the Compose/PostgreSQL smoke test.
 - GitHub Actions include an OWASP ZAP Baseline workflow against a disposable Compose deployment. It performs unauthenticated spidering and passive analysis, saves reports as workflow artifacts, and does not run active attack rules.
 
 ## Important limitations
 
 - The ZAP baseline is report-only during initial rollout. A completed scan is not a clean security assessment; findings still require triage.
 - ZAP coverage currently includes the frontend root and Swagger UI route only. It does not import the OpenAPI specification, authenticate, test tenant boundaries, or exercise MFA.
-- The ZAP action is pinned to an immutable commit, but its official scanner container uses the mutable upstream `stable` tag. The scanner image digest is not yet pinned.
+- The ZAP action and scanner container image are pinned to immutable revisions/digests. Pinning prevents silent upstream image changes; it does not replace periodic, reviewed updates.
 - The audit hash chain is tamper-evident, not tamper-proof. A sufficiently privileged database operator can rewrite the full chain. Independent immutable anchoring of chain-head hashes is not implemented.
 - The current audit event taxonomy is incomplete. Unauthenticated login failures and MFA challenge events need a carefully designed system-actor/nullable-actor model. Never include passwords, TOTP secrets, bearer tokens, challenge tokens or recovery codes in audit details.
 - PostgreSQL row-level locking is used to serialize audit writers. SQLite does not provide equivalent row locks; do not assume multi-writer concurrency guarantees on SQLite.
