@@ -1975,7 +1975,7 @@ def test_role_downgrade_takes_effect_in_existing_session(client: TestClient) -> 
 
     with client.app.state.test_session_factory() as session:
         stored = session.scalar(
-            select(Asset).where(Asset.asset_tag == "ROLE-DOWNGRADE-002")
+            select(main.Asset).where(main.Asset.asset_tag == "ROLE-DOWNGRADE-002")
         )
         assert stored is None
 
