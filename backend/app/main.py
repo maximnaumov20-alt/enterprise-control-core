@@ -279,8 +279,8 @@ app = FastAPI(
 
 app.include_router(
     create_system_router(
-        engine=engine,
-        redis_client=redis_client,
+        engine=lambda: engine,
+        redis_client=lambda: redis_client,
         auth_rate_limit_require_redis=lambda: AUTH_RATE_LIMIT_REQUIRE_REDIS,
         mfa_rate_limit_require_redis=lambda: MFA_RATE_LIMIT_REQUIRE_REDIS,
     )
