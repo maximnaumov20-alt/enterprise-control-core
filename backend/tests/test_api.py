@@ -1924,6 +1924,61 @@ def test_user_role_and_activation_changes_have_specific_audit_events(client: Tes
         assert persisted_role_event.actor_user_id == 1
 
 
+
+def test_role_downgrade_takes_effect_in_existing_session(client: TestClient) -> None:
+    editor_token = client.app.state.test_tokens["editor"]
+    editor_id = next(
+        user["id"]
+        for user in client.get("/api/v1/users").json()
+        if user["email"] == "editor.a@example.com"
+    )
+
+    client.headers.update({"Authorization": f"Bearer {editor_token}"})
+    before_change = client.post(
+        "/api/v1/assets",
+        json={
+            "name": "Role downgrade permission probe",
+            "asset_tag": "ROLE-DOWNGRADE-001",
+            "category": "Server",
+        },
+    )
+    assert before_change.status_code == 201
+
+    client.headers.update({
+        "Authorization": f"Bearer {client.app.state.test_tokens['admin']}"
+    })
+    editor = next(
+        user
+        for user in client.get("/api/v1/users").json()
+        if user["id"] == editor_id
+    )
+    changed = client.patch(
+        f"/api/v1/users/{editor_id}",
+        json={"expected_version": editor["version"], "role": "viewer"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["role"] == "viewer"
+
+    # The existing token remains a valid session, but its privileges are read
+    # from the updated database role on each request.
+    client.headers.update({"Authorization": f"Bearer {editor_token}"})
+    assert client.get("/api/v1/auth/me").status_code == 200
+    denied = client.post(
+        "/api/v1/assets",
+        json={
+            "name": "Must not be created after downgrade",
+            "asset_tag": "ROLE-DOWNGRADE-002",
+            "category": "Server",
+        },
+    )
+    assert denied.status_code == 403
+
+    with client.app.state.test_session_factory() as session:
+        stored = session.scalar(
+            select(Asset).where(Asset.asset_tag == "ROLE-DOWNGRADE-002")
+        )
+        assert stored is None
+
 def test_cross_tenant_write_endpoints_and_audit_are_isolated(client: TestClient) -> None:
     # Create related records in Company A.
     department_a = client.post(
