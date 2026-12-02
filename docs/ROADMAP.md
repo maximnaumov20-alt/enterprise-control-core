@@ -24,13 +24,15 @@
 - [x] Tenant-scoped SHA-256 audit event hash chain, historical backfill and administrator integrity verification (PR #212)
 - [ ] Independent immutable anchoring of audit chain-head hashes and controlled retention
 - [ ] HTTPS, secrets management, restrictive network policy, monitoring, alerting and incident procedures
-- [x] Add Compose `no-new-privileges` and drop all Linux capabilities from API/migration/bootstrap-admin containers (PR #223)\n- [ ] Incremental extraction of modules from `backend/app/main.py`
+- [x] Add Compose `no-new-privileges` and drop all Linux capabilities from API/migration/bootstrap-admin containers (PR #223)
+- [ ] Incremental extraction of modules from `backend/app/main.py`
 - [ ] Installation and upgrade documentation
 - [ ] Triage each distinct HIGH/CRITICAL container CVE for applicability, reachability, remediation or documented time-bounded risk acceptance
 - [ ] Pin and hash-lock CI security scanner tooling (including pip-audit transitive dependencies) and record tool versions
 - [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed immutable package strategy
 - [ ] Add OpenAPI-driven API scanning and authenticated tenant-boundary coverage before any active scan or release gate
-- [x] Pin the ZAP scanner container by immutable digest (PR #223)\n- [ ] Validate Swagger UI rendering and interaction in a real browser
+- [x] Pin the ZAP scanner container by immutable digest (PR #223)
+- [ ] Validate Swagger UI rendering and interaction in a real browser
 - [ ] Optional external penetration test / security assessment when resources are available; record scope and findings. The project uses documented maintainer self-review and exact-head CI as its single-maintainer controls; no independent approval is expected.
 
 ## Licensing and release governance
