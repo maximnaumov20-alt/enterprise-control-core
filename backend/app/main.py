@@ -20,6 +20,7 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from redis import Redis
 from app.auth_rate_limiter import LoginRateLimiter
+from app.domain import AssetStatus, UserRole, MaintenancePriority, MaintenanceStatus, SoftwareLicenseType, SoftwareLicenseStatus
 from app.mfa_rate_limiter import AccountMfaRateLimiter
 from app.audit_chain import GENESIS_HASH, canonical_event_payload, compute_event_hash
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
@@ -88,45 +89,6 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 
 class Base(DeclarativeBase):
     pass
-
-
-class AssetStatus(str, Enum):
-    active = "active"
-    in_repair = "in_repair"
-    retired = "retired"
-
-
-class UserRole(str, Enum):
-    admin = "admin"
-    editor = "editor"
-    viewer = "viewer"
-
-
-class MaintenancePriority(str, Enum):
-    low = "low"
-    normal = "normal"
-    high = "high"
-    urgent = "urgent"
-
-
-class MaintenanceStatus(str, Enum):
-    open = "open"
-    in_progress = "in_progress"
-    resolved = "resolved"
-    cancelled = "cancelled"
-
-
-class SoftwareLicenseType(str, Enum):
-    subscription = "subscription"
-    perpetual = "perpetual"
-    oem = "oem"
-    site = "site"
-
-
-class SoftwareLicenseStatus(str, Enum):
-    active = "active"
-    suspended = "suspended"
-    retired = "retired"
 
 
 class Department(Base):
