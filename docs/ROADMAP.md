@@ -26,15 +26,19 @@
 - [ ] HTTPS, secrets management, restrictive network policy, monitoring, alerting and incident procedures
 - [ ] Incremental extraction of modules from `backend/app/main.py`
 - [ ] Installation and upgrade documentation
-- [ ] Define HIGH/CRITICAL and unfixed vulnerability handling; maintain scheduled digest updates and image provenance review
-- [ ] Pin and hash-lock CI security scanner tooling (including pip-audit) and record tool versions
-- [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed refreshed base digest
+- [ ] Triage each distinct HIGH/CRITICAL container CVE for applicability, reachability, remediation or documented time-bounded risk acceptance
+- [ ] Pin and hash-lock CI security scanner tooling (including pip-audit transitive dependencies) and record tool versions
+- [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed immutable package strategy
+- [ ] Add OpenAPI-driven API scanning and authenticated tenant-boundary coverage before any active scan or release gate
+- [ ] Pin the ZAP scanner container by immutable digest and validate Swagger UI in a real browser
 - [ ] Optional external penetration test / security assessment when resources are available; record scope and findings. The project uses documented maintainer self-review and exact-head CI as its single-maintainer controls; no independent approval is expected.
 
 ## Licensing and release governance
 - [ ] Complete third-party dependency and bundled-asset licence/provenance audit
 - [ ] Verify and archive release SBOMs and notices
+- [ ] Add a root LICENSE after selecting the intended legal model
 - [ ] Finalize Community licence, commercial agreement and contributor terms with qualified legal review
+- [ ] Confirm private vulnerability disclosure configuration
 
 ## Phase 3 - commercial edition
 - [ ] Define documented Community/Enterprise boundaries
@@ -43,7 +47,7 @@
 
 Commercial functionality must not be represented as implemented until it exists, is tested and documented.
 
-## Current-main integration notes (2026-12-01)
+## Current-main integration notes (2026-12-02)
 
 - PR #207 added PostgreSQL concurrency regression coverage for MFA persistence.
 - PR #209 added PostgreSQL-backed MFA login API end-to-end tests.
@@ -55,4 +59,4 @@ Commercial functionality must not be represented as implemented until it exists,
 - PR #215 added user role and activation audit events.
 - PR #216 persisted active-session revocation on password change and user deactivation.
 
-PRs #222 and #223 are open and are not part of `main`. PR #223 pins third-party GitHub Actions and all Dockerfile, Compose, Trivy and Syft image references to immutable SHAs/digests on its branch. Vulnerability-threshold policy and scheduled provenance review remain open. See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-01 full audit](audits/2026-12-01-full-audit.md) for the verified baseline and remaining limitations.
+PRs #222 and #223 remain open and are not part of `main`. PR #223 contains login-throttling hardening, immutable references for GitHub Actions and container images, SBOM/vulnerability reporting and passive ZAP scanning. Its exact-head validation and outstanding limitations are recorded in [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-02 audit follow-up](audits/2026-12-02-follow-up.md). Do not treat PR-branch changes as integrated until merged.
