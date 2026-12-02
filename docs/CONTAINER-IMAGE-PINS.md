@@ -16,6 +16,7 @@ All listed digests were read from the corresponding official Docker Hub tag meta
 | Redis service | `redis:7-alpine` | `redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe` | [Docker Hub](https://hub.docker.com/v2/repositories/library/redis/tags/7-alpine) |
 | Trivy scanner | `aquasec/trivy:0.58.2` | `aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56` | [Docker Hub](https://hub.docker.com/v2/repositories/aquasec/trivy/tags/0.58.2) |
 | Syft SBOM generator | `anchore/syft:v1.18.1` | `anchore/syft:v1.18.1@sha256:b8c170b8e51bfc4779ec3ef4399942c57290f5ce76a9c3af564c9d00d4946a6b` | [Docker Hub](https://hub.docker.com/v2/repositories/anchore/syft/tags/v1.18.1) |
+| ZAP baseline scanner | `zaproxy/zap-stable` | `zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c` | [Docker Hub image index](https://hub.docker.com/layers/zaproxy/zap-stable/latest/images/sha256-5ca82326d46caeb263d64ace43af453219ba1c86375017d079b315680e24e2d7) |
 
 The immutable references are applied in the root and frontend Dockerfiles, `docker-compose.yml`, and `.github/workflows/security.yml`.
 
