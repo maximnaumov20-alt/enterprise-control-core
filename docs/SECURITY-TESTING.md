@@ -17,13 +17,17 @@ The GitHub Action is pinned to commit `de8ad967d3548d44ef623df22cf95c3b0baf8b25`
 
 ### Latest exact-head result
 
-PR #223 head `1da9f106bff657eee4ee51df0a1cbcb0d0a1f3eb`:
+Latest reviewed code/container evidence snapshot: PR #223 commit `cb1351d5c9efcfa50d9c3f4417380ae7f7a4514a`.
 
-- [ECC CI #968](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105868): success.
-- [Security Scan #779](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105364): success.
-- [ZAP Baseline #60](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105386): success.
+- [ECC CI #970](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47036531117): success.
+- [Security Scan #781](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47036531187): success; vulnerability JSON and CycloneDX SBOM artifacts reviewed.
+- [ZAP Baseline #62](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47036531173): success; both attached reports reviewed.
 
-The current ZAP run completed both passive targets. Its completion is confirmed, but its current attached report artifacts have not yet been reviewed finding-by-finding. Do not carry warning counts from earlier commits forward as current findings.
+ZAP report results:
+- API Swagger UI: 0 High, 1 Medium (`CSP: style-src unsafe-inline`), 1 Low (Unix timestamp disclosure in the bundled Swagger UI JavaScript), 2 Informational.
+- Frontend: 0 High, 0 Medium, 0 Low, 2 Informational.
+
+The scan is unauthenticated, passive and report-only. The Medium CSP alert is on `/docs`; the Low timestamp alert is in a static third-party Swagger UI bundle. These findings are not silently suppressed. Later commits in this PR update documentation only; a fresh exact-current-head CI run is still required before merge.
 
 ### Initial rollout policy
 
