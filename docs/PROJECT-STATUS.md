@@ -26,16 +26,20 @@ Adds test-only coverage for rollback when audit persistence fails during MFA dis
 
 ### PR #223 - audit and security hardening
 
-Head: `1da9f106bff657eee4ee51df0a1cbcb0d0a1f3eb`.
+Latest code/container evidence snapshot: `cb1351d5c9efcfa50d9c3f4417380ae7f7a4514a`.
 
 Contains password-login IP/account throttling, immutable GitHub Action and container-image references, SBOM/vulnerability artifacts, passive ZAP Baseline, local Swagger UI assets, bounded-memory audit-chain verification, tenant/role regression tests, and Compose container hardening (`no-new-privileges`; capability drops for API/migrate/bootstrap-admin). Follow-up documentation commits reconcile project status, roadmap, security policy, DAST coverage and the documentation index. The latest exact-head validation is recorded below.
 
 Exact-head results:
-- [ECC CI #968](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105868): success on the exact head.
-- [Security Scan #779](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105364): success on the exact head.
-- [ZAP Baseline #60](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105386): success on the exact head. The scan completed; its attached reports still need finding-level review.
+- [ECC CI #970](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47036531117): success on the evidence snapshot.
+- [Security Scan #781](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47036531187): success; API and frontend vulnerability reports and CycloneDX SBOMs were attached.
+- [ZAP Baseline #62](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47036531173): success; both passive reports were reviewed.
 
-ZAP remains unauthenticated, passive and report-only. The latest exact-head run completed successfully, but its attached reports have not yet been reviewed finding-by-finding. Do not infer that the scan found no issues from workflow success alone. See [DAST coverage and limitations](SECURITY-TESTING.md).
+Container scan evidence on the API image: 53 HIGH package-level records across 13 distinct CVE IDs, 83 MEDIUM, 84 LOW and 9 UNKNOWN; no CRITICAL records. The frontend image had no vulnerability records. The 13 HIGH IDs have no published fixed version in this scan output, so the `--ignore-unfixed` CI gate did not fail. These are scanner findings, not 13 confirmed exploitable ECC defects. Package reachability and runtime applicability still need triage.
+
+ZAP API-docs target: 0 High, 1 Medium (`CSP: style-src unsafe-inline`), 1 Low (timestamp disclosure in bundled Swagger UI JavaScript), 2 Informational. ZAP frontend target: 0 High, 0 Medium, 0 Low, 2 Informational. Scans are unauthenticated, passive and report-only. See [DAST coverage and limitations](SECURITY-TESTING.md).
+
+The evidence above is from code/container snapshot `cb1351d`. Later commits in this PR are documentation-only; the current head still requires its own fresh CI result before merge.
 
 Both PRs remain open and unmerged. PR #223's latest exact-head results above apply only to its branch. Do not treat its changes as part of main until merged.
 
