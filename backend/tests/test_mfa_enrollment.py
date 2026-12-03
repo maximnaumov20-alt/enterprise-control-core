@@ -15,8 +15,8 @@ from app.main import (
     Organization,
     User,
     UserRole,
-    password_hash,
 )
+from app.passwords import password_hash
 from app.mfa import generate_totp_secret, totp_code, verify_totp
 from app.mfa_crypto import MFAEncryptionKeyring
 from app.mfa_enrollment import (

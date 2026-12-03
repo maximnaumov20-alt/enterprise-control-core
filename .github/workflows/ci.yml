@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Cancel obsolete runs for the same PR/ref; keep the newest commit's checks.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -16,10 +21,10 @@ jobs:
       PYTHONPATH: .
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: pip
@@ -33,6 +38,12 @@ jobs:
 
       - name: Compile Python files
         run: python -m compileall -q backend/app backend/tests
+
+      - name: Validate Markdown links
+        run: python scripts/check_markdown_links.py
+
+      - name: Test Markdown link checker
+        run: python -m unittest scripts.tests.test_check_markdown_links -v
 
       - name: Run backup and restore regression tests
         run: |
@@ -85,10 +96,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
           cache: npm
@@ -108,7 +119,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate Docker Compose configuration
         run: |
@@ -137,6 +148,10 @@ jobs:
               assert not published, f"{name} must not publish host ports: {published}"
           assert "8000" in services["api"].get("expose", []), "API must remain reachable on the private Compose network"
           assert services["frontend"].get("environment", {}).get("ECC_TRUSTED_PROXY_CIDRS", "") == "", "Trusted proxies must be opt-in"
+          for name in services:
+              assert "no-new-privileges:true" in services[name].get("security_opt", []), f"{name} must enable no-new-privileges"
+          for name in ("migrate", "bootstrap-admin", "api"):
+              assert "ALL" in services[name].get("cap_drop", []), f"{name} must drop all Linux capabilities"
           '
 
           rm .env
@@ -566,7 +581,7 @@ jobs:
 
       - name: Upload recovery drill evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ecc-recovery-drill-${{ github.run_id }}
           path: |
@@ -584,10 +599,10 @@ jobs:
       id-token: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Download recovery drill evidence
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ecc-recovery-drill-${{ github.run_id }}
           path: /tmp/ecc-recovery-reports
@@ -608,7 +623,7 @@ jobs:
 
       - name: Configure optional recovery archive credentials
         if: ${{ steps.recovery-archive-config.outputs.enabled == 'true' }}
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
           role-to-assume: ${{ secrets.ECC_RECOVERY_ARCHIVE_ROLE_ARN }}
           aws-region: ${{ vars.ECC_AWS_REGION }}
@@ -640,7 +655,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate Bash syntax
         run: |

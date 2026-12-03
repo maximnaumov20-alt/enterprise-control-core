@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import case, or_, update
 from sqlalchemy.orm import Session
 
-from app.main import MfaLoginChallenge, MfaRecoveryCode
+from app.models import MfaLoginChallenge, MfaRecoveryCode
 
 MAX_CHALLENGE_ATTEMPTS = 10
 CHALLENGE_LOCK_SECONDS = 300

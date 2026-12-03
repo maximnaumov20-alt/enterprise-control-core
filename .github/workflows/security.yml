@@ -9,6 +9,11 @@ on:
     - cron: "23 6 * * 1"
   workflow_dispatch:
 
+# Cancel obsolete runs for the same PR/ref; keep the newest commit's checks.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -18,15 +23,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
 
-      - name: Install pip-audit
-        run: python -m pip install --upgrade pip-audit
+      - name: Install pinned pip-audit
+        run: |
+          python -m pip install "pip-audit==2.10.1"
+          pip-audit --version
 
       - name: Audit locked Python requirements
         run: |
@@ -38,10 +45,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
 
@@ -58,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Build API image
         run: docker build --tag ecc-api:security .
@@ -66,48 +73,105 @@ jobs:
       - name: Build frontend image
         run: docker build --tag ecc-frontend:security ./frontend
 
-      - name: Scan API image for unfixed critical vulnerabilities
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$HOME/.cache/trivy:/root/.cache/" \
-            aquasec/trivy:0.58.2 image \
-            --scanners vuln \
-            --ignore-unfixed \
-            --severity CRITICAL \
-            --exit-code 1 \
-            ecc-api:security
-
-      - name: Scan frontend image for unfixed critical vulnerabilities
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$HOME/.cache/trivy:/root/.cache/" \
-            aquasec/trivy:0.58.2 image \
-            --scanners vuln \
-            --ignore-unfixed \
-            --severity CRITICAL \
-            --exit-code 1 \
-            ecc-frontend:security
-
-      - name: Generate CycloneDX SBOMs for container images
+      - name: Generate full container vulnerability reports
         run: |
           mkdir -p sbom
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            anchore/syft:v1.18.1 docker:ecc-api:security -o cyclonedx-json \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            -v "$PWD/sbom:/reports" \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
+            --scanners vuln \
+            --format json \
+            --output /reports/ecc-api-vulnerabilities.json \
+            ecc-api:security
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            -v "$PWD/sbom:/reports" \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
+            --scanners vuln \
+            --format json \
+            --output /reports/ecc-frontend-vulnerabilities.json \
+            ecc-frontend:security
+          test -s sbom/ecc-api-vulnerabilities.json
+          test -s sbom/ecc-frontend-vulnerabilities.json
+
+      - name: Generate CycloneDX SBOMs for container images
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            anchore/syft:v1.18.1@sha256:b8c170b8e51bfc4779ec3ef4399942c57290f5ce76a9c3af564c9d00d4946a6b docker:ecc-api:security -o cyclonedx-json \
             > sbom/ecc-api.cdx.json
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            anchore/syft:v1.18.1 docker:ecc-frontend:security -o cyclonedx-json \
+            anchore/syft:v1.18.1@sha256:b8c170b8e51bfc4779ec3ef4399942c57290f5ce76a9c3af564c9d00d4946a6b docker:ecc-frontend:security -o cyclonedx-json \
             > sbom/ecc-frontend.cdx.json
           test -s sbom/ecc-api.cdx.json
           test -s sbom/ecc-frontend.cdx.json
 
-      - name: Upload container SBOM artifacts
-        uses: actions/upload-artifact@v7
+      - name: Summarize unfixed HIGH and CRITICAL findings
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          
+          lines = ["## Container findings without a published fix", ""]
+          for label, path in (
+              ("API", "sbom/ecc-api-vulnerabilities.json"),
+              ("Frontend", "sbom/ecc-frontend-vulnerabilities.json"),
+          ):
+              report = json.load(open(path, encoding="utf-8"))
+              findings = [
+                  item
+                  for result in report.get("Results", [])
+                  for item in (result.get("Vulnerabilities") or [])
+                  if item.get("Severity") in {"HIGH", "CRITICAL"}
+                  and not item.get("FixedVersion")
+              ]
+              unique = sorted({
+                  (item.get("VulnerabilityID", "unknown"), item.get("PkgName", "unknown"))
+                  for item in findings
+              })
+              lines.append(f"### {label}: {len(findings)} package records / {len(unique)} CVE-package pairs")
+              if unique:
+                  lines.extend(f"- {cve} — {package}" for cve, package in unique)
+              else:
+                  lines.append("- None")
+              lines.append("")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Scan API image for fixed HIGH or CRITICAL vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
+            --scanners vuln \
+            --ignore-unfixed \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            ecc-api:security
+
+      - name: Scan frontend image for fixed HIGH or CRITICAL vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            aquasec/trivy:0.58.2@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 image \
+            --scanners vuln \
+            --ignore-unfixed \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            ecc-frontend:security
+
+      - name: Upload container SBOM and vulnerability report artifacts
+        if: always() && hashFiles('sbom/*') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ecc-container-sboms
-          path: sbom/*.cdx.json
+          name: ecc-container-security-evidence
+          path: sbom/*
           if-no-files-found: error
           retention-days: 30

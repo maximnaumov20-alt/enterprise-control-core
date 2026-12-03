@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.main import MfaRecoveryCode
+from app.models import MfaRecoveryCode
 from app.mfa_challenge_store import consume_recovery_code
 from app.mfa_recovery import verify_recovery_code
 

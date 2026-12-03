@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -11,15 +12,8 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.main import (
-    ACCESS_TOKEN_MINUTES,
-    AuthSession,
-    MfaCredential,
-    MfaLoginChallenge,
-    User,
-    create_access_token,
-    record_audit,
-)
+from app.audit_service import record_audit
+from app.models import AuthSession, MfaCredential, MfaLoginChallenge, User
 from app.mfa import verify_totp
 from app.mfa_challenge_store import consume_login_challenge, record_challenge_failure
 from app.mfa_crypto import MFAEncryptionKeyring, decrypt_totp_secret
@@ -67,6 +61,9 @@ def verify_login_challenge(
     presented_code: str,
     now: datetime,
     rate_limiter: AccountMfaRateLimiter,
+    audit_recorder: Callable = record_audit,
+    token_issuer: Callable[[User, str], str],
+    token_lifetime_minutes: int,
 ):
     """Consume one valid TOTP/recovery proof and issue a session in one transaction."""
     if now.tzinfo is None or now.utcoffset() is None:
@@ -164,7 +161,7 @@ def verify_login_challenge(
                 now=now,
             )
             rate_limiter.record_failure(user.organization_id, user.id)
-            record_audit(
+            audit_recorder(
                 session, user, "mfa.login_failed", "mfa_login_challenge", challenge.id
             )
             session.commit()
@@ -199,10 +196,10 @@ def verify_login_challenge(
             )
             .values(revoked_at=now)
         )
-        record_audit(
+        audit_recorder(
             session, user, "mfa.recovery_code_used", "mfa_login_challenge", challenge.id
         )
-        record_audit(
+        audit_recorder(
             session,
             user,
             "mfa.sessions_revoked_on_recovery",
@@ -218,10 +215,10 @@ def verify_login_challenge(
         token_version=user.token_version,
         created_at=now,
         last_seen_at=now,
-        expires_at=now + timedelta(minutes=ACCESS_TOKEN_MINUTES),
+        expires_at=now + timedelta(minutes=token_lifetime_minutes),
     )
     session.add(auth_session)
-    record_audit(
+    audit_recorder(
         session, user, "mfa.login_verified", "auth_session", auth_session.id
     )
     try:
@@ -233,9 +230,9 @@ def verify_login_challenge(
         ) from exc
 
     return {
-        "access_token": create_access_token(user, auth_session.id),
+        "access_token": token_issuer(user, auth_session.id),
         "token_type": "bearer",
-        "expires_in": ACCESS_TOKEN_MINUTES * 60,
+        "expires_in": token_lifetime_minutes * 60,
         "mfa_required": False,
         "challenge_token": None,
         "challenge_expires_in": None,

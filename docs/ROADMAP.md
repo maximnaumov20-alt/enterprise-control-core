@@ -24,14 +24,23 @@
 - [x] Tenant-scoped SHA-256 audit event hash chain, historical backfill and administrator integrity verification (PR #212)
 - [ ] Independent immutable anchoring of audit chain-head hashes and controlled retention
 - [ ] HTTPS, secrets management, restrictive network policy, monitoring, alerting and incident procedures
+- [x] Add Compose `no-new-privileges` and drop all Linux capabilities from API/migration/bootstrap-admin containers (PR #223)
 - [ ] Incremental extraction of modules from `backend/app/main.py`
 - [ ] Installation and upgrade documentation
-- [ ] Independent security review and penetration testing
+- [ ] Triage each distinct HIGH/CRITICAL container CVE for applicability, reachability, remediation or documented time-bounded risk acceptance
+- [ ] Pin and hash-lock CI security scanner tooling (including pip-audit transitive dependencies) and record tool versions
+- [ ] Make API image OS-package updates reproducible through a controlled Debian snapshot or reviewed immutable package strategy
+- [ ] Add OpenAPI-driven API scanning and authenticated tenant-boundary coverage before any active scan or release gate
+- [x] Pin the ZAP scanner container by immutable digest (PR #223)
+- [ ] Validate Swagger UI rendering and interaction in a real browser
+- [ ] Optional external penetration test / security assessment when resources are available; record scope and findings. The project uses documented maintainer self-review and exact-head CI as its single-maintainer controls; no independent approval is expected.
 
 ## Licensing and release governance
 - [ ] Complete third-party dependency and bundled-asset licence/provenance audit
 - [ ] Verify and archive release SBOMs and notices
+- [ ] Add a root LICENSE after selecting the intended legal model
 - [ ] Finalize Community licence, commercial agreement and contributor terms with qualified legal review
+- [ ] Confirm private vulnerability disclosure configuration
 
 ## Phase 3 - commercial edition
 - [ ] Define documented Community/Enterprise boundaries
@@ -40,12 +49,16 @@
 
 Commercial functionality must not be represented as implemented until it exists, is tested and documented.
 
-## Current-main integration notes (2026-11-30)
+## Current-main integration notes (2026-12-03)
 
 - PR #207 added PostgreSQL concurrency regression coverage for MFA persistence.
 - PR #209 added PostgreSQL-backed MFA login API end-to-end tests.
 - PR #210 hardened PostgreSQL backup encryption defaults.
 - PR #211 added a real encrypted PostgreSQL backup/restore CI drill.
 - PR #212 added tenant-scoped SHA-256 audit hash chaining and integrity verification.
+- PR #213 documented the audit-chain and encrypted restore behavior.
+- PR #214 added password-authentication audit events.
+- PR #215 added user role and activation audit events.
+- PR #216 persisted active-session revocation on password change and user deactivation.
 
-See [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the post-PR #212 audit note](audits/2026-11-30-audit-integrity-and-backup-restore.md) for the verified status and remaining limitations.
+PRs #222 and #223 remain open and are not part of `main`. PR #223 contains login-throttling hardening, immutable references for GitHub Actions and container images (including ZAP), SBOM/vulnerability reporting, passive ZAP scanning, Compose privilege hardening and additional tenant/role regression coverage. Its latest exact-head workflows passed on `1da9f106bff657eee4ee51df0a1cbcb0d0a1f3eb` (CI #968, Security #779, ZAP #60). Its exact-head validation and outstanding limitations are recorded in [PROJECT-STATUS.md](PROJECT-STATUS.md) and [the 2026-12-02 audit follow-up](audits/2026-12-02-follow-up.md). Do not treat PR-branch changes as integrated until merged.

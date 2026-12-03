@@ -25,6 +25,7 @@ from app.mfa_recovery import hash_recovery_code
 def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     monkeypatch.setattr(main, "SECRET_KEY", "test-only-secret-key-that-is-longer-than-32-bytes")
     monkeypatch.setattr(main, "login_rate_limiter", main.LoginRateLimiter(max_attempts=10, window_seconds=60))
+    monkeypatch.setattr(main, "login_account_rate_limiter", main.LoginRateLimiter(max_attempts=10, window_seconds=60))
     monkeypatch.setattr(
         main, "mfa_account_rate_limiter",
         AccountMfaRateLimiter(max_attempts=5, window_seconds=300, require_shared_store=False),
@@ -221,6 +222,36 @@ def test_readiness_endpoint_returns_503_when_database_is_unavailable(
         "checks": {"database": "unavailable", "redis": "not_configured"},
     }
     assert "internal database details" not in response.text
+
+
+def test_readiness_endpoint_requires_redis_when_shared_login_throttling_is_required(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def execute(self, statement):
+            return None
+
+    class Engine:
+        def connect(self):
+            return Connection()
+
+    monkeypatch.setattr(main, "engine", Engine())
+    monkeypatch.setattr(main, "redis_client", None)
+    monkeypatch.setattr(main, "AUTH_RATE_LIMIT_REQUIRE_REDIS", True)
+    monkeypatch.setattr(main, "MFA_RATE_LIMIT_REQUIRE_REDIS", False)
+
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == {
+        "status": "not_ready",
+        "checks": {"database": "ok", "redis": "required_but_not_configured"},
+    }
 
 
 def test_readiness_endpoint_requires_redis_when_shared_mfa_throttling_is_required(
@@ -521,6 +552,21 @@ def test_unknown_username_does_not_create_tenant_audit_event(client: TestClient)
         )) is None
 
 
+def test_login_fails_closed_when_required_redis_is_not_configured(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main, "AUTH_RATE_LIMIT_REQUIRE_REDIS", True)
+    monkeypatch.setattr(main, "redis_client", None)
+
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Authentication temporarily unavailable"
+
+
 def test_login_rate_limit_returns_429_after_ten_attempts(client: TestClient) -> None:
     for attempt in range(10):
         response = client.post(
@@ -536,6 +582,99 @@ def test_login_rate_limit_returns_429_after_ten_attempts(client: TestClient) -> 
     assert limited.status_code == 429
     assert int(limited.headers["Retry-After"]) > 0
     assert "Too many login attempts" in limited.json()["detail"]
+
+
+def test_account_login_rate_limit_applies_across_client_ips(client: TestClient) -> None:
+    for attempt in range(10):
+        response = client.post(
+            "/api/v1/auth/token",
+            data={"username": "admin.a@example.com", "password": "wrong-password"},
+            headers={"X-Real-IP": f"203.0.113.{attempt + 1}"},
+        )
+        assert response.status_code == 401
+
+    blocked = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+        headers={"X-Real-IP": "203.0.113.99"},
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+
+def test_successful_login_does_not_consume_account_failure_budget(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class RecordingLimiter:
+        def __init__(self) -> None:
+            self.failure_count = 0
+
+        def is_limited(self, key: str) -> int | None:
+            return None
+
+        def record_failure(self, key: str) -> int | None:
+            self.failure_count += 1
+            return None
+
+    limiter = RecordingLimiter()
+    monkeypatch.setattr(main, "login_account_rate_limiter", limiter)
+
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    )
+
+    assert response.status_code == 200
+    assert limiter.failure_count == 0
+
+
+def test_account_login_rate_limit_fails_closed_when_store_errors(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class UnavailableLimiter:
+        def is_limited(self, key: str) -> int | None:
+            raise RuntimeError("simulated Redis outage")
+
+        def record_failure(self, key: str) -> int | None:
+            raise RuntimeError("simulated Redis outage")
+
+    monkeypatch.setattr(main, "login_account_rate_limiter", UnavailableLimiter())
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "wrong-password"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Authentication temporarily unavailable"
+
+
+def test_account_login_rate_limit_uses_hmac_key_not_raw_username(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    observed_keys: list[str] = []
+
+    class RecordingLimiter:
+        def is_limited(self, key: str) -> int | None:
+            observed_keys.append(key)
+            return None
+
+        def record_failure(self, key: str) -> int | None:
+            return None
+
+    monkeypatch.setattr(main, "login_account_rate_limiter", RecordingLimiter())
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "wrong-password"},
+    )
+
+    expected_digest = main.hmac.new(
+        main.SECRET_KEY.encode("utf-8"),
+        b"admin.a@example.com",
+        main.hashlib.sha256,
+    ).hexdigest()
+    assert response.status_code == 401
+    assert observed_keys == [f"ecc:auth:account:{expected_digest}"]
+    assert "admin.a@example.com" not in observed_keys[0]
 
 
 def test_login_rate_limit_cannot_be_bypassed_with_forwarded_header(client: TestClient) -> None:
@@ -1799,6 +1938,61 @@ def test_user_role_and_activation_changes_have_specific_audit_events(client: Tes
         assert persisted_role_event.organization_id == editor["organization_id"]
         assert persisted_role_event.actor_user_id == 1
 
+
+
+def test_role_downgrade_takes_effect_in_existing_session(client: TestClient) -> None:
+    editor_token = client.app.state.test_tokens["editor"]
+    editor_id = next(
+        user["id"]
+        for user in client.get("/api/v1/users").json()
+        if user["email"] == "editor.a@example.com"
+    )
+
+    client.headers.update({"Authorization": f"Bearer {editor_token}"})
+    before_change = client.post(
+        "/api/v1/assets",
+        json={
+            "name": "Role downgrade permission probe",
+            "asset_tag": "ROLE-DOWNGRADE-001",
+            "category": "Server",
+        },
+    )
+    assert before_change.status_code == 201
+
+    client.headers.update({
+        "Authorization": f"Bearer {client.app.state.test_tokens['admin']}"
+    })
+    editor = next(
+        user
+        for user in client.get("/api/v1/users").json()
+        if user["id"] == editor_id
+    )
+    changed = client.patch(
+        f"/api/v1/users/{editor_id}",
+        json={"expected_version": editor["version"], "role": "viewer"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["role"] == "viewer"
+
+    # The existing token remains a valid session, but its privileges are read
+    # from the updated database role on each request.
+    client.headers.update({"Authorization": f"Bearer {editor_token}"})
+    assert client.get("/api/v1/auth/me").status_code == 200
+    denied = client.post(
+        "/api/v1/assets",
+        json={
+            "name": "Must not be created after downgrade",
+            "asset_tag": "ROLE-DOWNGRADE-002",
+            "category": "Server",
+        },
+    )
+    assert denied.status_code == 403
+
+    with client.app.state.test_session_factory() as session:
+        stored = session.scalar(
+            select(main.Asset).where(main.Asset.asset_tag == "ROLE-DOWNGRADE-002")
+        )
+        assert stored is None
 
 def test_cross_tenant_write_endpoints_and_audit_are_isolated(client: TestClient) -> None:
     # Create related records in Company A.
@@ -3745,3 +3939,368 @@ def test_audit_integrity_endpoint_detects_event_tampering(client: TestClient) ->
     assert integrity.status_code == 200
     assert integrity.json()["status"] == "invalid"
     assert integrity.json()["first_invalid_event_id"] is not None
+
+def test_audit_integrity_verification_uses_bounded_batches(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_scalars = main.Session.scalars
+    observed_batch_size: int | None = None
+
+    def capture_batch_size(session, statement, *args, **kwargs):
+        nonlocal observed_batch_size
+        if getattr(statement, "get_execution_options", None):
+            options = statement.get_execution_options()
+            if "yield_per" in options:
+                observed_batch_size = options["yield_per"]
+        return original_scalars(session, statement, *args, **kwargs)
+
+    monkeypatch.setattr(main.Session, "scalars", capture_batch_size)
+    response = client.get("/api/v1/audit-events/integrity")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "valid"
+    assert observed_batch_size == 500
+
+
+
+def test_asset_endpoints_do_not_disclose_or_mutate_another_tenant_asset(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert other_admin is not None
+        other_organization_id = other_admin.organization_id
+        foreign_asset = main.Asset(
+            organization_id=other_organization_id,
+            name="Tenant B confidential asset",
+            asset_tag="TENANT-B-SECRET-001",
+            category="Server",
+        )
+        session.add(foreign_asset)
+        session.commit()
+        foreign_asset_id = foreign_asset.id
+
+    listed = client.get("/api/v1/assets")
+    assert listed.status_code == 200
+    assert all(item["id"] != foreign_asset_id for item in listed.json())
+    assert all("TENANT-B-SECRET-001" not in str(item) for item in listed.json())
+
+    fetched = client.get(f"/api/v1/assets/{foreign_asset_id}")
+    assert fetched.status_code == 404
+
+    updated = client.patch(
+        f"/api/v1/assets/{foreign_asset_id}",
+        json={"expected_version": 1, "name": "Cross-tenant overwrite"},
+    )
+    assert updated.status_code == 404
+
+    deleted = client.delete(f"/api/v1/assets/{foreign_asset_id}")
+    assert deleted.status_code == 404
+
+    with client.app.state.test_session_factory() as session:
+        stored = session.get(main.Asset, foreign_asset_id)
+        assert stored is not None
+        assert stored.organization_id == other_organization_id
+        assert stored.name == "Tenant B confidential asset"
+        assert stored.asset_tag == "TENANT-B-SECRET-001"
+
+
+def test_maintenance_and_software_license_endpoints_enforce_tenant_isolation(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert other_admin is not None
+        foreign_asset = main.Asset(
+            organization_id=other_admin.organization_id,
+            name="Tenant B maintenance asset",
+            asset_tag="TENANT-B-MAINT-001",
+            category="Server",
+        )
+        session.add(foreign_asset)
+        session.flush()
+
+        foreign_request = main.MaintenanceRequest(
+            organization_id=other_admin.organization_id,
+            asset_id=foreign_asset.id,
+            requested_by_user_id=other_admin.id,
+            title="Tenant B confidential maintenance request",
+            description="Tenant B only",
+            priority=main.MaintenancePriority.normal,
+        )
+        foreign_license = main.SoftwareLicense(
+            organization_id=other_admin.organization_id,
+            name="Tenant B confidential software license",
+            publisher="Private Publisher",
+            license_type=main.SoftwareLicenseType.perpetual,
+            license_reference="TENANT-B-LIC-001",
+            seats_total=25,
+            seats_used=3,
+            status=main.SoftwareLicenseStatus.active,
+        )
+        session.add_all([foreign_request, foreign_license])
+        session.commit()
+        foreign_request_id = foreign_request.id
+        foreign_license_id = foreign_license.id
+        foreign_asset_id = foreign_asset.id
+        other_organization_id = other_admin.organization_id
+
+    maintenance_list = client.get("/api/v1/maintenance-requests")
+    assert maintenance_list.status_code == 200
+    assert all(item["id"] != foreign_request_id for item in maintenance_list.json())
+    assert all(
+        "Tenant B confidential maintenance request" not in str(item)
+        for item in maintenance_list.json()
+    )
+    maintenance_detail = client.get(
+        f"/api/v1/maintenance-requests/{foreign_request_id}"
+    )
+    assert maintenance_detail.status_code == 404
+    maintenance_update = client.patch(
+        f"/api/v1/maintenance-requests/{foreign_request_id}",
+        json={"expected_version": 1, "title": "Cross-tenant overwrite"},
+    )
+    assert maintenance_update.status_code == 404
+
+    license_list = client.get("/api/v1/software-licenses")
+    assert license_list.status_code == 200
+    assert all(item["id"] != foreign_license_id for item in license_list.json())
+    assert all("TENANT-B-LIC-001" not in str(item) for item in license_list.json())
+    license_detail = client.get(
+        f"/api/v1/software-licenses/{foreign_license_id}"
+    )
+    assert license_detail.status_code == 404
+    license_update = client.patch(
+        f"/api/v1/software-licenses/{foreign_license_id}",
+        json={"expected_version": 1, "name": "Cross-tenant overwrite"},
+    )
+    assert license_update.status_code == 404
+    license_delete = client.delete(
+        f"/api/v1/software-licenses/{foreign_license_id}"
+    )
+    assert license_delete.status_code == 404
+
+    with client.app.state.test_session_factory() as session:
+        stored_request = session.get(main.MaintenanceRequest, foreign_request_id)
+        stored_license = session.get(main.SoftwareLicense, foreign_license_id)
+        stored_asset = session.get(main.Asset, foreign_asset_id)
+        assert stored_request is not None
+        assert stored_request.organization_id == other_organization_id
+        assert stored_request.title == "Tenant B confidential maintenance request"
+        assert stored_license is not None
+        assert stored_license.organization_id == other_organization_id
+        assert stored_license.name == "Tenant B confidential software license"
+        assert stored_license.license_reference == "TENANT-B-LIC-001"
+        assert stored_asset is not None
+        assert stored_asset.organization_id == other_organization_id
+
+
+def test_employee_and_department_endpoints_enforce_tenant_isolation(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert other_admin is not None
+        foreign_department = main.Department(
+            organization_id=other_admin.organization_id,
+            name="Tenant B confidential department",
+            code="TENANT-B-HR",
+        )
+        session.add(foreign_department)
+        session.flush()
+        foreign_employee = main.Employee(
+            organization_id=other_admin.organization_id,
+            department_id=foreign_department.id,
+            employee_number="TENANT-B-EMP-001",
+            full_name="Tenant B Confidential Employee",
+            email="tenant-b-employee@example.com",
+            job_title="Private role",
+        )
+        session.add(foreign_employee)
+        session.commit()
+        foreign_department_id = foreign_department.id
+        foreign_employee_id = foreign_employee.id
+        other_organization_id = other_admin.organization_id
+
+    department_list = client.get("/api/v1/departments")
+    assert department_list.status_code == 200
+    assert all(item["id"] != foreign_department_id for item in department_list.json())
+    assert all("TENANT-B-HR" not in str(item) for item in department_list.json())
+
+    department_update = client.patch(
+        f"/api/v1/departments/{foreign_department_id}",
+        json={"expected_version": 1, "name": "Cross-tenant overwrite"},
+    )
+    assert department_update.status_code == 404
+    department_delete = client.delete(
+        f"/api/v1/departments/{foreign_department_id}"
+    )
+    assert department_delete.status_code == 404
+
+    employee_list = client.get("/api/v1/employees")
+    assert employee_list.status_code == 200
+    assert all(item["id"] != foreign_employee_id for item in employee_list.json())
+    assert all("TENANT-B-EMP-001" not in str(item) for item in employee_list.json())
+    assert all(
+        "Tenant B Confidential Employee" not in str(item)
+        for item in employee_list.json()
+    )
+
+    employee_update = client.patch(
+        f"/api/v1/employees/{foreign_employee_id}",
+        json={"expected_version": 1, "full_name": "Cross-tenant overwrite"},
+    )
+    assert employee_update.status_code == 404
+    employee_delete = client.delete(
+        f"/api/v1/employees/{foreign_employee_id}"
+    )
+    assert employee_delete.status_code == 404
+
+    cross_tenant_department_create = client.post(
+        "/api/v1/employees",
+        json={
+            "employee_number": "TENANT-A-CROSS-001",
+            "full_name": "Invalid cross-tenant assignment",
+            "department_id": foreign_department_id,
+        },
+    )
+    assert cross_tenant_department_create.status_code == 422
+
+    with client.app.state.test_session_factory() as session:
+        stored_department = session.get(main.Department, foreign_department_id)
+        stored_employee = session.get(main.Employee, foreign_employee_id)
+        assert stored_department is not None
+        assert stored_department.organization_id == other_organization_id
+        assert stored_department.name == "Tenant B confidential department"
+        assert stored_department.code == "TENANT-B-HR"
+        assert stored_employee is not None
+        assert stored_employee.organization_id == other_organization_id
+        assert stored_employee.department_id == foreign_department_id
+        assert stored_employee.employee_number == "TENANT-B-EMP-001"
+        assert stored_employee.full_name == "Tenant B Confidential Employee"
+
+
+def test_updates_reject_cross_tenant_department_and_maintenance_assignee(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        admin = session.scalar(
+            select(User).where(User.email == "admin.a@example.com")
+        )
+        other_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert admin is not None
+        assert other_admin is not None
+
+        foreign_department = main.Department(
+            organization_id=other_admin.organization_id,
+            name="Foreign assignment target",
+            code="FOREIGN-TARGET",
+        )
+        own_asset = main.Asset(
+            organization_id=admin.organization_id,
+            name="Tenant A maintenance asset",
+            asset_tag="TENANT-A-MAINT-ASSIGN-001",
+            category="Server",
+        )
+        own_department = main.Department(
+            organization_id=admin.organization_id,
+            name="Tenant A department",
+            code="TENANT-A-DEPT",
+        )
+        session.add_all([foreign_department, own_asset, own_department])
+        session.flush()
+
+        own_employee = main.Employee(
+            organization_id=admin.organization_id,
+            department_id=own_department.id,
+            employee_number="TENANT-A-EMP-ASSIGN-001",
+            full_name="Tenant A Employee",
+        )
+        own_request = main.MaintenanceRequest(
+            organization_id=admin.organization_id,
+            asset_id=own_asset.id,
+            requested_by_user_id=admin.id,
+            title="Tenant A maintenance assignment test",
+            description="Synthetic test record",
+            priority=main.MaintenancePriority.normal,
+        )
+        session.add_all([own_employee, own_request])
+        session.commit()
+        foreign_department_id = foreign_department.id
+        own_employee_id = own_employee.id
+        own_request_id = own_request.id
+        foreign_user_id = other_admin.id
+        own_organization_id = admin.organization_id
+
+    employee_update = client.patch(
+        f"/api/v1/employees/{own_employee_id}",
+        json={
+            "expected_version": 1,
+            "department_id": foreign_department_id,
+        },
+    )
+    assert employee_update.status_code == 422
+
+    maintenance_update = client.patch(
+        f"/api/v1/maintenance-requests/{own_request_id}",
+        json={
+            "expected_version": 1,
+            "assigned_to_user_id": foreign_user_id,
+        },
+    )
+    assert maintenance_update.status_code == 422
+
+    with client.app.state.test_session_factory() as session:
+        employee = session.get(main.Employee, own_employee_id)
+        request_record = session.get(main.MaintenanceRequest, own_request_id)
+        assert employee is not None
+        assert employee.organization_id == own_organization_id
+        assert employee.department_id != foreign_department_id
+        assert request_record is not None
+        assert request_record.organization_id == own_organization_id
+        assert request_record.assigned_to_user_id is None
+
+
+def test_audit_log_requires_admin_role_for_list_and_integrity(client: TestClient) -> None:
+    for role in ("editor", "viewer"):
+        use_role(client, role)
+        assert client.get("/api/v1/audit-events").status_code == 403
+        assert client.get("/api/v1/audit-events/integrity").status_code == 403
+
+
+def test_admin_cannot_read_or_modify_another_organizations_user(
+    client: TestClient,
+) -> None:
+    with client.app.state.test_session_factory() as session:
+        foreign_admin = session.scalar(
+            select(User).where(User.email == "admin.b@example.com")
+        )
+        assert foreign_admin is not None
+        foreign_user_id = foreign_admin.id
+        foreign_organization_id = foreign_admin.organization_id
+        original_name = foreign_admin.full_name
+
+    users = client.get("/api/v1/users")
+    assert users.status_code == 200
+    assert all(user["id"] != foreign_user_id for user in users.json())
+    assert all(user["email"] != "admin.b@example.com" for user in users.json())
+
+    update = client.patch(
+        f"/api/v1/users/{foreign_user_id}",
+        json={"expected_version": 1, "full_name": "Cross-tenant user overwrite"},
+    )
+    assert update.status_code == 404
+
+    with client.app.state.test_session_factory() as session:
+        stored = session.get(User, foreign_user_id)
+        assert stored is not None
+        assert stored.organization_id == foreign_organization_id
+        assert stored.full_name == original_name

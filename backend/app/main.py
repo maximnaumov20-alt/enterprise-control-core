@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import hmac
 import io
 import os
-import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
@@ -17,11 +17,16 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Respo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from pwdlib import PasswordHash
 from redis import Redis
+from app.auth_rate_limiter import LoginRateLimiter
+from app.system_routes import create_system_router
+from app.mfa_routes import create_mfa_router
+from app.auth_session_routes import create_auth_session_router, revoke_active_auth_sessions
+from app.domain import AssetStatus, UserRole, MaintenancePriority, MaintenanceStatus, SoftwareLicenseType, SoftwareLicenseStatus
 from app.mfa_rate_limiter import AccountMfaRateLimiter
-from app.audit_chain import GENESIS_HASH, canonical_event_payload, compute_event_hash
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from app.passwords import password_hash
+from app.audit_chain import canonical_event_payload, compute_event_hash
+from app.audit_service import GENESIS_HASH, record_audit, record_security_event
 from sqlalchemy import (
     BigInteger, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
     create_engine, select,
@@ -42,6 +47,12 @@ SECRET_KEY = os.getenv("ECC_SECRET_KEY")
 ACCESS_TOKEN_MINUTES = int(os.getenv("ACCESS_TOKEN_MINUTES", "20"))
 AUTH_RATE_LIMIT_MAX = int(os.getenv("AUTH_RATE_LIMIT_MAX", "10"))
 AUTH_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60"))
+AUTH_ACCOUNT_RATE_LIMIT_MAX = int(os.getenv("AUTH_ACCOUNT_RATE_LIMIT_MAX", "20"))
+AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS", "300"))
+AUTH_RATE_LIMIT_REQUIRE_REDIS = os.getenv(
+    "AUTH_RATE_LIMIT_REQUIRE_REDIS",
+    "false" if DATABASE_URL.startswith("sqlite") else "true",
+).strip().lower() in {"1", "true", "yes", "on"}
 MFA_RATE_LIMIT_MAX = int(os.getenv("MFA_RATE_LIMIT_MAX", "5"))
 MFA_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("MFA_RATE_LIMIT_WINDOW_SECONDS", "300"))
 MFA_RATE_LIMIT_REQUIRE_REDIS = os.getenv(
@@ -52,61 +63,21 @@ if MFA_RATE_LIMIT_MAX < 1 or MFA_RATE_LIMIT_WINDOW_SECONDS < 1:
     raise RuntimeError("MFA rate-limit settings must be positive integers.")
 if AUTH_RATE_LIMIT_MAX < 1 or AUTH_RATE_LIMIT_WINDOW_SECONDS < 1:
     raise RuntimeError("Authentication rate-limit settings must be positive integers.")
+if AUTH_ACCOUNT_RATE_LIMIT_MAX < 1 or AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS < 1:
+    raise RuntimeError("Account authentication rate-limit settings must be positive integers.")
 if SECRET_KEY and "REPLACE_WITH" in SECRET_KEY:
     raise RuntimeError("ECC_SECRET_KEY is still a placeholder; configure a unique random secret.")
 if SECRET_KEY and len(SECRET_KEY.encode("utf-8")) < 32:
     raise RuntimeError("ECC_SECRET_KEY must contain at least 32 bytes.")
 if not 5 <= ACCESS_TOKEN_MINUTES <= 60:
     raise RuntimeError("ACCESS_TOKEN_MINUTES must be between 5 and 60.")
-class LoginRateLimiter:
-    """Fixed-window login limiter. Redis is shared across API workers in production."""
-
-    def __init__(self, max_attempts: int, window_seconds: int, redis_client: Redis | None = None):
-        self.max_attempts = max_attempts
-        self.window_seconds = window_seconds
-        self.redis_client = redis_client
-        self._lock = threading.Lock()
-        self._buckets: dict[str, tuple[int, float]] = {}
-        self._checks_since_cleanup = 0
-
-    def check(self, key: str) -> int | None:
-        if self.redis_client is not None:
-            count, ttl = self.redis_client.eval(
-                """
-                local count = redis.call('INCR', KEYS[1])
-                if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-                return {count, redis.call('TTL', KEYS[1])}
-                """,
-                1, key, self.window_seconds,
-            )
-            return max(int(ttl), 1) if int(count) > self.max_attempts else None
-
-        now = time.monotonic()
-        with self._lock:
-            # Bound memory use when Redis is unavailable by pruning expired client buckets.
-            self._checks_since_cleanup += 1
-            if self._checks_since_cleanup >= 256:
-                self._buckets = {
-                    bucket_key: bucket
-                    for bucket_key, bucket in self._buckets.items()
-                    if bucket[1] > now
-                }
-                self._checks_since_cleanup = 0
-
-            count, expires_at = self._buckets.get(key, (0, now + self.window_seconds))
-            if now >= expires_at:
-                count, expires_at = 0, now + self.window_seconds
-            count += 1
-            self._buckets[key] = (count, expires_at)
-            if count > self.max_attempts:
-                return max(int(expires_at - now + 0.999), 1)
-        return None
-
-
 redis_url = os.getenv("REDIS_URL")
 redis_client = Redis.from_url(redis_url, decode_responses=True) if redis_url else None
 login_rate_limiter = LoginRateLimiter(
     AUTH_RATE_LIMIT_MAX, AUTH_RATE_LIMIT_WINDOW_SECONDS, redis_client
+)
+login_account_rate_limiter = LoginRateLimiter(
+    AUTH_ACCOUNT_RATE_LIMIT_MAX, AUTH_ACCOUNT_RATE_LIMIT_WINDOW_SECONDS, redis_client
 )
 mfa_account_rate_limiter = AccountMfaRateLimiter(
     max_attempts=MFA_RATE_LIMIT_MAX,
@@ -115,687 +86,24 @@ mfa_account_rate_limiter = AccountMfaRateLimiter(
     require_shared_store=MFA_RATE_LIMIT_REQUIRE_REDIS,
 )
 
-password_hash = PasswordHash.recommended()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 
 
-class Base(DeclarativeBase):
-    pass
-
-
-class AssetStatus(str, Enum):
-    active = "active"
-    in_repair = "in_repair"
-    retired = "retired"
-
-
-class UserRole(str, Enum):
-    admin = "admin"
-    editor = "editor"
-    viewer = "viewer"
-
-
-class MaintenancePriority(str, Enum):
-    low = "low"
-    normal = "normal"
-    high = "high"
-    urgent = "urgent"
-
-
-class MaintenanceStatus(str, Enum):
-    open = "open"
-    in_progress = "in_progress"
-    resolved = "resolved"
-    cancelled = "cancelled"
-
-
-class SoftwareLicenseType(str, Enum):
-    subscription = "subscription"
-    perpetual = "perpetual"
-    oem = "oem"
-    site = "site"
-
-
-class SoftwareLicenseStatus(str, Enum):
-    active = "active"
-    suspended = "suspended"
-    retired = "retired"
-
-
-class Department(Base):
-    __tablename__ = "departments"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "id", name="uq_departments_org_id_id"),
-        UniqueConstraint("organization_id", "name", name="uq_departments_org_name"),
-        UniqueConstraint("organization_id", "code", name="uq_departments_org_code"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    organization_id: Mapped[int] = mapped_column(
-        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    code: Mapped[str] = mapped_column(String(40), nullable=False)
-    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-
-    __mapper_args__ = {"version_id_col": version}
-
-
-class Employee(Base):
-    __tablename__ = "employees"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "employee_number", name="uq_employees_org_number"),
-        UniqueConstraint("organization_id", "email", name="uq_employees_org_email"),
-        ForeignKeyConstraint(
-            ["organization_id", "department_id"],
-            ["departments.organization_id", "departments.id"],
-            ondelete="RESTRICT",
-            name="fk_employees_department_same_org",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    organization_id: Mapped[int] = mapped_column(
-        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    department_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    employee_number: Mapped[str] = mapped_column(String(40), nullable=False)
-    full_name: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
-    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
-    job_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-
-    __mapper_args__ = {"version_id_col": version}
-
-
-class Organization(Base):
-    __tablename__ = "organizations"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(160), nullable=False, unique=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-
-
-class User(Base):
-    __tablename__ = "users"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "id", name="uq_users_org_id_id"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    organization_id: Mapped[int] = mapped_column(
-        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True, index=True)
-    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(512), nullable=False)
-    role: Mapped[UserRole] = mapped_column(
-        SAEnum(UserRole, native_enum=False, length=16), nullable=False
-    )
-    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
-    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-
-    __mapper_args__ = {"version_id_col": version}
-
-
-class MfaCredential(Base):
-    """One encrypted TOTP credential per user, including pending enrollment state."""
-
-    __tablename__ = "mfa_credentials"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["organization_id", "user_id"],
-            ["users.organization_id", "users.id"],
-            ondelete="CASCADE",
-            name="fk_mfa_credentials_user_same_org",
-        ),
-        CheckConstraint(
-            "(enabled_at IS NULL AND pending_expires_at IS NOT NULL AND last_used_counter IS NULL) "
-            "OR (enabled_at IS NOT NULL AND pending_expires_at IS NULL AND last_used_counter IS NOT NULL)",
-            name="ck_mfa_credentials_enrollment_state",
-        ),
-        CheckConstraint(
-            "last_used_counter IS NULL OR last_used_counter >= 0",
-            name="ck_mfa_credentials_counter_nonnegative",
-        ),
-    )
-
-    organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    encrypted_secret: Mapped[str] = mapped_column(Text, nullable=False)
-    enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    pending_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_used_counter: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-
-
-class MfaLoginChallenge(Base):
-    """Short-lived single-use MFA challenge; only a token hash is stored."""
-    __tablename__ = "mfa_login_challenges"
-    __table_args__ = (
-        ForeignKeyConstraint(["organization_id", "user_id"], ["users.organization_id", "users.id"], ondelete="CASCADE", name="fk_mfa_login_challenges_user_same_org"),
-        CheckConstraint("attempts >= 0 AND attempts <= 10", name="ck_mfa_login_challenges_attempts"),
-        CheckConstraint("length(token_hash) = 64", name="ck_mfa_login_challenges_token_hash"),
-        UniqueConstraint("token_hash", name="uq_mfa_login_challenges_token_hash"),
-    )
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    organization_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
-    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
-
-
-class MfaRecoveryCode(Base):
-    """One-time recovery-code verifier; plaintext codes are never persisted."""
-    __tablename__ = "mfa_recovery_codes"
-    __table_args__ = (
-        ForeignKeyConstraint(["organization_id", "user_id"], ["users.organization_id", "users.id"], ondelete="CASCADE", name="fk_mfa_recovery_codes_user_same_org"),
-        CheckConstraint("length(code_hash) >= 20", name="ck_mfa_recovery_codes_hash_length"),
-        UniqueConstraint("organization_id", "user_id", "code_hash", name="uq_mfa_recovery_codes_user_hash"),
-    )
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    organization_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    code_hash: Mapped[str] = mapped_column(String(512), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
-    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class AuthSession(Base):
-    __tablename__ = "auth_sessions"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["organization_id", "user_id"],
-            ["users.organization_id", "users.id"],
-            ondelete="CASCADE",
-            name="fk_auth_sessions_user_same_org",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    organization_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    token_version: Mapped[int] = mapped_column(Integer, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
-    last_seen_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class Asset(Base):
-    __tablename__ = "assets"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "asset_tag", name="uq_assets_org_asset_tag"),
-        UniqueConstraint("organization_id", "serial_number", name="uq_assets_org_serial_number"),
-        UniqueConstraint("organization_id", "id", name="uq_assets_org_id_id"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    organization_id: Mapped[int] = mapped_column(
-        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    name: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
-    asset_tag: Mapped[str] = mapped_column(String(80), nullable=False)
-    category: Mapped[str] = mapped_column(String(80), nullable=False)
-    manufacturer: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    assigned_to: Mapped[str | None] = mapped_column(String(160), nullable=True)
-    status: Mapped[AssetStatus] = mapped_column(
-        SAEnum(AssetStatus, native_enum=False), default=AssetStatus.active, nullable=False
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-
-    __mapper_args__ = {"version_id_col": version}
-
-
-class MaintenanceRequest(Base):
-    __tablename__ = "maintenance_requests"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["organization_id", "asset_id"],
-            ["assets.organization_id", "assets.id"],
-            ondelete="RESTRICT",
-            name="fk_maintenance_asset_same_org",
-        ),
-        ForeignKeyConstraint(
-            ["organization_id", "requested_by_user_id"],
-            ["users.organization_id", "users.id"],
-            ondelete="RESTRICT",
-            name="fk_maintenance_requester_same_org",
-        ),
-        ForeignKeyConstraint(
-            ["organization_id", "assigned_to_user_id"],
-            ["users.organization_id", "users.id"],
-            ondelete="RESTRICT",
-            name="fk_maintenance_assignee_same_org",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    organization_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    asset_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    requested_by_user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    assigned_to_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    title: Mapped[str] = mapped_column(String(160), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    priority: Mapped[MaintenancePriority] = mapped_column(
-        SAEnum(MaintenancePriority, native_enum=False, length=8),
-        default=MaintenancePriority.normal,
-        nullable=False,
-    )
-    status: Mapped[MaintenanceStatus] = mapped_column(
-        SAEnum(MaintenanceStatus, native_enum=False, length=16),
-        default=MaintenanceStatus.open,
-        nullable=False,
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-
-    __mapper_args__ = {"version_id_col": version}
-
-
-class SoftwareLicense(Base):
-    __tablename__ = "software_licenses"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "license_reference", name="uq_software_org_reference"),
-        CheckConstraint("seats_total >= 1", name="ck_software_seats_total_positive"),
-        CheckConstraint("seats_used >= 0 AND seats_used <= seats_total", name="ck_software_seats_used_valid"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    organization_id: Mapped[int] = mapped_column(
-        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    name: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
-    publisher: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    version: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    license_type: Mapped[SoftwareLicenseType] = mapped_column(
-        SAEnum(SoftwareLicenseType, native_enum=False, length=16), nullable=False
-    )
-    license_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    seats_total: Mapped[int] = mapped_column(Integer, nullable=False)
-    seats_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    purchased_at: Mapped[date | None] = mapped_column(Date, nullable=True)
-    expires_at: Mapped[date | None] = mapped_column(Date, nullable=True)
-    status: Mapped[SoftwareLicenseStatus] = mapped_column(
-        SAEnum(SoftwareLicenseStatus, native_enum=False, length=16),
-        default=SoftwareLicenseStatus.active,
-        nullable=False,
-    )
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-    record_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-
-    __mapper_args__ = {"version_id_col": record_version}
-
-
-class AuditEvent(Base):
-    __tablename__ = "audit_events"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    organization_id: Mapped[int] = mapped_column(
-        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    actor_user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
-    )
-    action: Mapped[str] = mapped_column(String(80), nullable=False)
-    entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
-    entity_id: Mapped[str] = mapped_column(String(80), nullable=False)
-    details: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    event_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-
-
-class AssetCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=160)
-    asset_tag: str = Field(min_length=1, max_length=80)
-    category: str = Field(min_length=1, max_length=80)
-    manufacturer: str | None = Field(default=None, max_length=120)
-    model: str | None = Field(default=None, max_length=120)
-    serial_number: str | None = Field(default=None, max_length=120)
-    assigned_to: str | None = Field(default=None, max_length=160)
-    status: AssetStatus = AssetStatus.active
-
-
-class AssetUpdate(BaseModel):
-    expected_version: int = Field(ge=1)
-    name: str | None = Field(default=None, min_length=1, max_length=160)
-    category: str | None = Field(default=None, min_length=1, max_length=80)
-    manufacturer: str | None = Field(default=None, max_length=120)
-    model: str | None = Field(default=None, max_length=120)
-    serial_number: str | None = Field(default=None, max_length=120)
-    assigned_to: str | None = Field(default=None, max_length=160)
-    status: AssetStatus | None = None
-
-
-class AssetBulkUpdate(BaseModel):
-    asset_ids: list[int] = Field(min_length=1, max_length=100)
-    versions: dict[int, int] = Field(min_length=1, max_length=100)
-    status: AssetStatus | None = None
-    assigned_to: str | None = Field(default=None, max_length=160)
-
-    @model_validator(mode="after")
-    def validate_bulk_update(self):
-        if len(self.asset_ids) != len(set(self.asset_ids)):
-            raise ValueError("asset_ids must not contain duplicates")
-        if set(self.versions) != set(self.asset_ids):
-            raise ValueError("versions must contain exactly one version for every asset_id")
-        if any(version < 1 for version in self.versions.values()):
-            raise ValueError("asset versions must be positive integers")
-        if any(asset_id <= 0 for asset_id in self.asset_ids):
-            raise ValueError("asset_ids must contain positive integers")
-        if "status" in self.model_fields_set and self.status is None:
-            raise ValueError("status cannot be null")
-        if not ({"status", "assigned_to"} & self.model_fields_set):
-            raise ValueError("At least one field to update is required")
-        if self.assigned_to is not None:
-            self.assigned_to = self.assigned_to.strip() or None
-        return self
-
-
-class AssetRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-    asset_tag: str
-    category: str
-    manufacturer: str | None
-    model: str | None
-    serial_number: str | None
-    assigned_to: str | None
-    status: AssetStatus
-    created_at: datetime
-    updated_at: datetime
-    version: int
-
-
-class DepartmentCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    code: str = Field(min_length=1, max_length=40)
-
-
-class DepartmentUpdate(BaseModel):
-    expected_version: int = Field(gt=0)
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    code: str | None = Field(default=None, min_length=1, max_length=40)
-
-
-class DepartmentRead(BaseModel):
-    id: int
-    name: str
-    code: str
-    created_at: datetime
-    version: int
-
-
-class EmployeeCreate(BaseModel):
-    employee_number: str = Field(min_length=1, max_length=40)
-    full_name: str = Field(min_length=1, max_length=160)
-    department_id: int | None = Field(default=None, gt=0)
-    email: EmailStr | None = None
-    job_title: str | None = Field(default=None, max_length=120)
-    phone: str | None = Field(default=None, max_length=40)
-
-
-class EmployeeUpdate(BaseModel):
-    expected_version: int = Field(gt=0)
-    employee_number: str | None = Field(default=None, min_length=1, max_length=40)
-    full_name: str | None = Field(default=None, min_length=1, max_length=160)
-    department_id: int | None = Field(default=None, gt=0)
-    email: EmailStr | None = None
-    job_title: str | None = Field(default=None, max_length=120)
-    phone: str | None = Field(default=None, max_length=40)
-    is_active: bool | None = None
-
-
-class EmployeeRead(BaseModel):
-    id: int
-    employee_number: str
-    full_name: str
-    department_id: int | None
-    email: EmailStr | None
-    job_title: str | None
-    phone: str | None
-    is_active: bool
-    created_at: datetime
-    updated_at: datetime
-    version: int
-
-
-class MaintenanceRequestCreate(BaseModel):
-    asset_id: int = Field(gt=0)
-    title: str = Field(min_length=1, max_length=160)
-    description: str = Field(min_length=1, max_length=4000)
-    priority: MaintenancePriority = MaintenancePriority.normal
-
-
-class MaintenanceRequestUpdate(BaseModel):
-    expected_version: int = Field(gt=0)
-    title: str | None = Field(default=None, min_length=1, max_length=160)
-    description: str | None = Field(default=None, min_length=1, max_length=4000)
-    priority: MaintenancePriority | None = None
-    status: MaintenanceStatus | None = None
-    assigned_to_user_id: int | None = Field(default=None, gt=0)
-
-
-class MaintenanceRequestRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    asset_id: int
-    requested_by_user_id: int
-    assigned_to_user_id: int | None
-    title: str
-    description: str
-    priority: MaintenancePriority
-    status: MaintenanceStatus
-    created_at: datetime
-    updated_at: datetime
-    resolved_at: datetime | None
-    version: int
-
-
-class SoftwareLicenseCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=160)
-    publisher: str | None = Field(default=None, max_length=120)
-    version: str | None = Field(default=None, max_length=80)
-    license_type: SoftwareLicenseType
-    license_reference: str | None = Field(default=None, max_length=120)
-    seats_total: int = Field(ge=1, le=1000000)
-    seats_used: int = Field(default=0, ge=0, le=1000000)
-    purchased_at: date | None = None
-    expires_at: date | None = None
-    status: SoftwareLicenseStatus = SoftwareLicenseStatus.active
-    notes: str | None = Field(default=None, max_length=4000)
-
-    @model_validator(mode="after")
-    def validate_seat_counts(self):
-        if self.seats_used > self.seats_total:
-            raise ValueError("seats_used cannot exceed seats_total")
-        if self.purchased_at and self.expires_at and self.expires_at < self.purchased_at:
-            raise ValueError("expires_at cannot be earlier than purchased_at")
-        return self
-
-
-class SoftwareLicenseUpdate(BaseModel):
-    expected_version: int = Field(ge=1)
-    name: str | None = Field(default=None, min_length=1, max_length=160)
-    publisher: str | None = Field(default=None, max_length=120)
-    version: str | None = Field(default=None, max_length=80)
-    license_type: SoftwareLicenseType | None = None
-    license_reference: str | None = Field(default=None, max_length=120)
-    seats_total: int | None = Field(default=None, ge=1, le=1000000)
-    seats_used: int | None = Field(default=None, ge=0, le=1000000)
-    purchased_at: date | None = None
-    expires_at: date | None = None
-    status: SoftwareLicenseStatus | None = None
-    notes: str | None = Field(default=None, max_length=4000)
-
-
-class SoftwareLicenseRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-    publisher: str | None
-    version: str | None
-    license_type: SoftwareLicenseType
-    license_reference: str | None
-    seats_total: int
-    seats_used: int
-    purchased_at: date | None
-    expires_at: date | None
-    status: SoftwareLicenseStatus
-    notes: str | None
-    created_at: datetime
-    updated_at: datetime
-    record_version: int
-
-
-class PasswordChange(BaseModel):
-    current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=12, max_length=128)
-
-
-class UserCreate(BaseModel):
-    email: EmailStr
-    full_name: str = Field(min_length=1, max_length=160)
-    password: str = Field(min_length=12, max_length=128)
-    role: UserRole
-
-
-class UserUpdate(BaseModel):
-    expected_version: int = Field(gt=0)
-    full_name: str | None = Field(default=None, min_length=1, max_length=160)
-    role: UserRole | None = None
-    is_active: bool | None = None
-
-
-class UserRead(BaseModel):
-    id: int
-    email: EmailStr
-    full_name: str
-    role: UserRole
-    is_active: bool
-    organization_id: int
-    created_at: datetime
-    version: int
-
-
-class TokenRead(BaseModel):
-    access_token: str | None = None
-    token_type: str = "bearer"
-    expires_in: int
-    mfa_required: bool = False
-    challenge_token: str | None = None
-    challenge_expires_in: int | None = None
-
-
-class MfaChallengeVerify(BaseModel):
-    challenge_token: str = Field(min_length=32, max_length=128)
-    code: str = Field(min_length=6, max_length=64)
-
-
-class MfaEnrollmentStart(BaseModel):
-    current_password: str = Field(min_length=1, max_length=256)
-
-
-class MfaEnrollmentConfirm(BaseModel):
-    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
-
-
-class MfaDisable(BaseModel):
-    current_password: str = Field(min_length=1, max_length=256)
-    code: str = Field(min_length=6, max_length=64)
-
-
-class MfaRecoveryRegenerate(BaseModel):
-    current_password: str = Field(min_length=1, max_length=256)
-    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
-
-
-class AuthSessionRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    created_at: datetime
-    expires_at: datetime
-    last_seen_at: datetime
-    revoked_at: datetime | None
-
-
-class CurrentUserRead(UserRead):
-    organization_name: str
-
+from app.models import (
+    Base, Department, Employee, Organization, User, MfaCredential,
+    MfaLoginChallenge, MfaRecoveryCode, AuthSession, Asset,
+    MaintenanceRequest, SoftwareLicense, AuditEvent,
+)
+
+from app.schemas import (
+    AssetCreate, AssetUpdate, AssetBulkUpdate, AssetRead,
+    DepartmentCreate, DepartmentUpdate, DepartmentRead,
+    EmployeeCreate, EmployeeUpdate, EmployeeRead,
+    MaintenanceRequestCreate, MaintenanceRequestUpdate, MaintenanceRequestRead,
+    SoftwareLicenseCreate, SoftwareLicenseUpdate, SoftwareLicenseRead,
+    PasswordChange, UserCreate, UserUpdate, UserRead, TokenRead,
+    AuthSessionRead, CurrentUserRead,
+)
 
 def get_session():
     with SessionLocal() as session:
@@ -893,80 +201,40 @@ def require_roles(*roles: UserRole) -> Callable:
     return dependency
 
 
-def record_security_event(
-    session: Session,
-    *,
-    organization_id: int,
-    action: str,
-    entity_type: str,
-    entity_id: int | str,
-    details: dict | None = None,
-    actor_user_id: int | None = None,
-) -> None:
-    """Append a tenant-scoped security event; unauthenticated actors stay null."""
-    # Serialize writers per organization so concurrent transactions cannot fork
-    # the tenant's hash chain. PostgreSQL enforces the row lock; SQLite serializes
-    # the write transaction at flush time.
-    session.scalar(
-        select(Organization)
-        .where(Organization.id == organization_id)
-        .with_for_update()
-    )
-    previous_hash = session.scalar(
-        select(AuditEvent.event_hash)
-        .where(AuditEvent.organization_id == organization_id)
-        .order_by(AuditEvent.id.desc())
-        .limit(1)
-    ) or GENESIS_HASH
-    created_at = datetime.now(timezone.utc)
-    safe_details = details or {}
-    canonical = canonical_event_payload(
-        organization_id=organization_id,
-        actor_user_id=actor_user_id,
-        action=action,
-        entity_type=entity_type,
-        entity_id=str(entity_id),
-        details=safe_details,
-        created_at=created_at,
-    )
-    session.add(AuditEvent(
-        organization_id=organization_id,
-        actor_user_id=actor_user_id,
-        action=action,
-        entity_type=entity_type,
-        entity_id=str(entity_id),
-        details=safe_details,
-        previous_hash=previous_hash,
-        event_hash=compute_event_hash(previous_hash, canonical),
-        created_at=created_at,
-    ))
-    session.flush()
-
-
-def record_audit(
-    session: Session,
-    user: User,
-    action: str,
-    entity_type: str,
-    entity_id: int | str,
-    details: dict | None = None,
-) -> None:
-    """Record an event performed by an authenticated tenant user."""
-    record_security_event(
-        session,
-        organization_id=user.organization_id,
-        actor_user_id=user.id,
-        action=action,
-        entity_type=entity_type,
-        entity_id=entity_id,
-        details=details,
-    )
-
-
 app = FastAPI(
     title="Enterprise Control Center API",
     version="0.2.0",
     description="Early-development API for organization-scoped IT asset inventory.",
+    docs_url=None,
+)
+
+app.include_router(
+    create_system_router(
+        engine=lambda: engine,
+        redis_client=lambda: redis_client,
+        auth_rate_limit_require_redis=lambda: AUTH_RATE_LIMIT_REQUIRE_REDIS,
+        mfa_rate_limit_require_redis=lambda: MFA_RATE_LIMIT_REQUIRE_REDIS,
+    )
+)
+app.include_router(
+    create_mfa_router(
+        session_dependency=get_session,
+        current_user_dependency=get_current_user,
+        rate_limiter_provider=lambda: mfa_account_rate_limiter,
+        audit_recorder_provider=lambda: record_audit,
+        token_issuer_provider=lambda: create_access_token,
+        token_lifetime_provider=lambda: ACCESS_TOKEN_MINUTES,
+    )
+)
+
+
+app.include_router(
+    create_auth_session_router(
+        session_dependency=get_session,
+        current_user_dependency=get_current_user,
+        password_hasher=password_hash,
+        audit_recorder_provider=lambda: record_audit,
+    )
 )
 
 allowed_origins = [
@@ -992,53 +260,18 @@ async def disable_api_response_caching(request: Request, call_next):
     return response
 
 
-@app.get("/health", tags=["system"])
-def health():
-    """Liveness probe: confirms that the API process is responding."""
-    return {"status": "ok", "service": "enterprise-control-center-api"}
-
-
-@app.get("/ready", tags=["system"])
-def readiness():
-    """Readiness probe: checks required runtime dependencies without exposing internals."""
-    checks = {"database": "ok", "redis": "not_configured"}
-
-    try:
-        with engine.connect() as connection:
-            connection.execute(select(1))
-    except Exception:
-        checks["database"] = "unavailable"
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"status": "not_ready", "checks": checks},
-        )
-
-    if redis_client is not None:
-        try:
-            redis_client.ping()
-            checks["redis"] = "ok"
-        except Exception:
-            checks["redis"] = "unavailable"
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail={"status": "not_ready", "checks": checks},
-            )
-    elif MFA_RATE_LIMIT_REQUIRE_REDIS:
-        checks["redis"] = "required_but_not_configured"
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"status": "not_ready", "checks": checks},
-        )
-
-    return {"status": "ready", "checks": checks}
-
-
 @app.post("/api/v1/auth/token", response_model=TokenRead, tags=["authentication"])
 def login(
     request: Request,
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
     session: SessionDep,
 ):
+    # Readiness checks are not a substitute for enforcing this invariant at the
+    # authentication boundary: never fall back to per-process throttling when
+    # shared Redis is required by the deployment configuration.
+    if AUTH_RATE_LIMIT_REQUIRE_REDIS and redis_client is None:
+        raise HTTPException(status_code=503, detail="Authentication temporarily unavailable")
+
     # X-Real-IP is set by the private Nginx gateway, which overwrites client input.
     client_ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
     try:
@@ -1053,8 +286,31 @@ def login(
             headers={"Retry-After": str(retry_after)},
         )
 
-    user = session.scalar(select(User).where(User.email == form.username.strip().lower()))
+    normalized_username = form.username.strip().lower()
+    if not SECRET_KEY:
+        raise HTTPException(status_code=503, detail="Authentication is not configured")
+    account_key = hmac.new(
+        SECRET_KEY.encode("utf-8"), normalized_username.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    try:
+        account_retry_after = login_account_rate_limiter.is_limited(
+            f"ecc:auth:account:{account_key}"
+        )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Authentication temporarily unavailable")
+    if account_retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Try again later.",
+            headers={"Retry-After": str(account_retry_after)},
+        )
+
+    user = session.scalar(select(User).where(User.email == normalized_username))
     if user is None or not user.is_active or not password_hash.verify(form.password, user.password_hash):
+        try:
+            login_account_rate_limiter.record_failure(f"ecc:auth:account:{account_key}")
+        except Exception:
+            raise HTTPException(status_code=503, detail="Authentication temporarily unavailable")
         # Only a resolved tenant account can receive a tenant-scoped event.
         # Unknown usernames and client IPs are deliberately not persisted here.
         if user is not None:
@@ -1130,230 +386,6 @@ def login(
     return TokenRead(
         access_token=create_access_token(user, auth_session.id),
         expires_in=ACCESS_TOKEN_MINUTES * 60,
-    )
-
-
-@app.post(
-    "/api/v1/auth/mfa/challenge/verify",
-    response_model=TokenRead,
-    tags=["authentication"],
-)
-def verify_mfa_login_challenge(
-    payload: MfaChallengeVerify,
-    session: SessionDep,
-):
-    from app.mfa_login import verify_login_challenge
-
-    return verify_login_challenge(
-        session,
-        challenge_token=payload.challenge_token,
-        presented_code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.get("/api/v1/auth/mfa/status", tags=["authentication", "mfa"])
-def get_mfa_status(session: SessionDep, user: CurrentUser):
-    from app.mfa_enrollment import get_mfa_status as read_mfa_status
-
-    return read_mfa_status(session, user=user)
-
-
-@app.post("/api/v1/auth/mfa/enrollment", tags=["authentication", "mfa"])
-def start_mfa_enrollment(
-    payload: MfaEnrollmentStart,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import start_enrollment
-
-    return start_enrollment(
-        session,
-        user=user,
-        current_password=payload.current_password,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.post("/api/v1/auth/mfa/enrollment/confirm", tags=["authentication", "mfa"])
-def confirm_mfa_enrollment(
-    payload: MfaEnrollmentConfirm,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import confirm_enrollment
-
-    return confirm_enrollment(
-        session,
-        user=user,
-        code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.post("/api/v1/auth/mfa/disable", tags=["authentication", "mfa"])
-def disable_mfa(
-    payload: MfaDisable,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import disable_mfa as disable_mfa_factor
-
-    return disable_mfa_factor(
-        session,
-        user=user,
-        current_password=payload.current_password,
-        code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.post("/api/v1/auth/mfa/recovery-codes/regenerate", tags=["authentication", "mfa"])
-def regenerate_mfa_recovery_codes(
-    payload: MfaRecoveryRegenerate,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import regenerate_recovery_codes
-
-    return regenerate_recovery_codes(
-        session,
-        user=user,
-        current_password=payload.current_password,
-        code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-def revoke_active_auth_sessions(session: Session, user: User, now: datetime | None = None) -> int:
-    """Mark every active persisted session for this tenant-scoped user as revoked."""
-    revoked_at = now or datetime.now(timezone.utc)
-    return session.query(AuthSession).filter(
-        AuthSession.organization_id == user.organization_id,
-        AuthSession.user_id == user.id,
-        AuthSession.revoked_at.is_(None),
-    ).update({AuthSession.revoked_at: revoked_at}, synchronize_session=False)
-
-
-@app.post("/api/v1/auth/change-password", tags=["authentication"])
-def change_password(
-    payload: PasswordChange,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    if not password_hash.verify(payload.current_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="Current password is incorrect")
-    try:
-        user.password_hash = password_hash.hash(payload.new_password)
-        user.token_version += 1
-        revoke_active_auth_sessions(session, user)
-        record_audit(session, user, "user.password_changed", "user", user.id)
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Password change conflicts with current account records",
-        )
-    return {"status": "password_updated"}
-
-
-@app.get("/api/v1/auth/sessions", response_model=list[AuthSessionRead], tags=["authentication"])
-def list_auth_sessions(session: SessionDep, user: CurrentUser):
-    return list(session.scalars(
-        select(AuthSession)
-        .where(
-            AuthSession.user_id == user.id,
-            AuthSession.organization_id == user.organization_id,
-        )
-        .order_by(AuthSession.created_at.desc())
-    ).all())
-
-
-@app.delete("/api/v1/auth/sessions/{session_id}", tags=["authentication"])
-def revoke_auth_session(session_id: str, session: SessionDep, user: CurrentUser):
-    auth_session = session.scalar(select(AuthSession).where(
-        AuthSession.id == session_id,
-        AuthSession.user_id == user.id,
-        AuthSession.organization_id == user.organization_id,
-    ))
-    if auth_session is None:
-        raise HTTPException(status_code=404, detail="Session not found")
-    if auth_session.revoked_at is None:
-        auth_session.revoked_at = datetime.now(timezone.utc)
-        try:
-            record_audit(session, user, "auth_session.revoked", "auth_session", auth_session.id)
-            session.commit()
-        except IntegrityError:
-            session.rollback()
-            raise HTTPException(status_code=409, detail="Session revocation conflicts with current records")
-    return {"status": "revoked"}
-
-
-@app.post("/api/v1/auth/logout", tags=["authentication"])
-def logout(session: SessionDep, user: CurrentUser):
-    """Revoke only the authenticated browser session."""
-    session_id = getattr(user, "current_auth_session_id", None)
-    if session_id is None:
-        # Compatibility for pre-session tokens: invalidate the account's tokens.
-        user.token_version += 1
-        action = "user.logged_out"
-        entity_type = "user"
-        entity_id = user.id
-    else:
-        auth_session = session.get(AuthSession, session_id)
-        if auth_session is None:
-            raise HTTPException(status_code=401, detail="Invalid or expired authentication token")
-        auth_session.revoked_at = datetime.now(timezone.utc)
-        action = "auth_session.logged_out"
-        entity_type = "auth_session"
-        entity_id = session_id
-    try:
-        record_audit(session, user, action, entity_type, entity_id)
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail="Logout conflicts with current account records")
-    return {"status": "logged_out", "revoked_sessions": "current" if session_id else "all"}
-
-
-@app.post("/api/v1/auth/logout-all", tags=["authentication"])
-def logout_all(session: SessionDep, user: CurrentUser):
-    """Revoke every session and invalidate legacy access tokens for the account."""
-    now = datetime.now(timezone.utc)
-    user.token_version += 1
-    session.query(AuthSession).filter(
-        AuthSession.user_id == user.id,
-        AuthSession.organization_id == user.organization_id,
-        AuthSession.revoked_at.is_(None),
-    ).update({AuthSession.revoked_at: now}, synchronize_session=False)
-    try:
-        record_audit(session, user, "user.logged_out_all", "user", user.id)
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail="Logout conflicts with current account records")
-    return {"status": "logged_out", "revoked_sessions": "all"}
-
-
-@app.get("/api/v1/auth/me", response_model=CurrentUserRead, tags=["authentication"])
-def get_me(user: CurrentUser, session: SessionDep):
-    organization = session.get(Organization, user.organization_id)
-    return CurrentUserRead(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role,
-        is_active=user.is_active,
-        organization_id=user.organization_id,
-        created_at=user.created_at,
-        version=user.version,
-        organization_name=organization.name if organization else "",
     )
 
 
@@ -2454,9 +1486,12 @@ def verify_audit_event_integrity(
         select(AuditEvent)
         .where(AuditEvent.organization_id == admin.organization_id)
         .order_by(AuditEvent.id.asc())
-    ).all()
+        .execution_options(yield_per=500)
+    )
     expected_previous = GENESIS_HASH
-    for event_index, event in enumerate(events):
+    verified_events = 0
+    for event in events:
+        event_index = verified_events
         canonical = canonical_event_payload(
             organization_id=event.organization_id,
             actor_user_id=event.actor_user_id,
@@ -2474,7 +1509,8 @@ def verify_audit_event_integrity(
                 "first_invalid_event_id": event.id,
             }
         expected_previous = event.event_hash
-    return {"status": "valid", "verified_events": len(events), "first_invalid_event_id": None}
+        verified_events += 1
+    return {"status": "valid", "verified_events": verified_events, "first_invalid_event_id": None}
 
 
 @app.get("/api/v1/audit-events", tags=["audit"])

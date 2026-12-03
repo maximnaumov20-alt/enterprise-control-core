@@ -64,7 +64,7 @@ age-keygen -y /secure/location/ecc-backup-identity.txt
 ECC_BACKUP_AGE_RECIPIENT=age1... bash scripts/backup-postgres.sh
 ```
 
-The first command creates a private identity; the second prints its public recipient. Replace `age1...` with that output. Do not commit or share the private identity. The script writes a `.dump.age` archive when encryption is enabled. Without `ECC_BACKUP_AGE_RECIPIENT`, it creates an unencrypted `.dump` and prints a warning.
+The first command creates a private identity; the second prints its public recipient. Replace `age1...` with that output. Do not commit or share the private identity. The script requires `ECC_BACKUP_AGE_RECIPIENT` and writes a `.dump.age` archive by default. If no recipient is configured, it exits without creating a backup. An unencrypted `.dump` is permitted only when `ECC_BACKUP_ALLOW_UNENCRYPTED=true` is explicitly set; use this exception only for isolated development/test runs with synthetic data. Never enable it for production or real business data.
 
 Optional settings:
 
