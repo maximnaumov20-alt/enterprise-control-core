@@ -25,7 +25,7 @@ from app.auth_session_routes import create_auth_session_router, revoke_active_au
 from app.domain import AssetStatus, UserRole, MaintenancePriority, MaintenanceStatus, SoftwareLicenseType, SoftwareLicenseStatus
 from app.mfa_rate_limiter import AccountMfaRateLimiter
 from app.passwords import password_hash
-from app.audit_service import record_audit, record_security_event
+from app.audit_service import GENESIS_HASH, record_audit, record_security_event
 from sqlalchemy import (
     BigInteger, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
     create_engine, select,
