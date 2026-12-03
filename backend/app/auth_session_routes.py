@@ -112,7 +112,11 @@ def create_auth_session_router(
             entity_type = "user"
             entity_id = user.id
         else:
-            auth_session = session.get(AuthSession, session_id)
+            auth_session = session.scalar(select(AuthSession).where(
+                AuthSession.id == session_id,
+                AuthSession.user_id == user.id,
+                AuthSession.organization_id == user.organization_id,
+            ))
             if auth_session is None:
                 raise HTTPException(
                     status_code=401,
