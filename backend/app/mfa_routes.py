@@ -21,6 +21,7 @@ def create_mfa_router(
     session_dependency: Callable,
     current_user_dependency: Callable,
     rate_limiter_provider: Callable[[], AccountMfaRateLimiter],
+    audit_recorder_provider: Callable,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -41,6 +42,7 @@ def create_mfa_router(
             presented_code=payload.code,
             now=datetime.now(timezone.utc),
             rate_limiter=rate_limiter_provider(),
+            audit_recorder=audit_recorder_provider(),
         )
 
     @router.get("/api/v1/auth/mfa/status", tags=["authentication", "mfa"])
@@ -66,6 +68,7 @@ def create_mfa_router(
             current_password=payload.current_password,
             now=datetime.now(timezone.utc),
             rate_limiter=rate_limiter_provider(),
+            audit_recorder=audit_recorder_provider(),
         )
 
     @router.post("/api/v1/auth/mfa/enrollment/confirm", tags=["authentication", "mfa"])
@@ -82,6 +85,7 @@ def create_mfa_router(
             code=payload.code,
             now=datetime.now(timezone.utc),
             rate_limiter=rate_limiter_provider(),
+            audit_recorder=audit_recorder_provider(),
         )
 
     @router.post("/api/v1/auth/mfa/disable", tags=["authentication", "mfa"])
@@ -99,6 +103,7 @@ def create_mfa_router(
             code=payload.code,
             now=datetime.now(timezone.utc),
             rate_limiter=rate_limiter_provider(),
+            audit_recorder=audit_recorder_provider(),
         )
 
     @router.post(
@@ -119,6 +124,7 @@ def create_mfa_router(
             code=payload.code,
             now=datetime.now(timezone.utc),
             rate_limiter=rate_limiter_provider(),
+            audit_recorder=audit_recorder_provider(),
         )
 
     return router

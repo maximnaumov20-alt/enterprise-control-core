@@ -1,6 +1,7 @@
 """Authenticated MFA enrollment, disablement, and recovery-code management."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
@@ -8,7 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.main import record_audit
+from app.audit_service import record_audit
 from app.passwords import password_hash
 from app.models import AuthSession, MfaCredential, MfaRecoveryCode, User
 from app.mfa import generate_totp_secret, provisioning_uri, verify_totp
@@ -55,10 +56,11 @@ def _record_failed_proof(
     *,
     action: str,
     entity_id: str,
+    audit_recorder: Callable,
 ) -> None:
     try:
         rate_limiter.record_failure(user.organization_id, user.id)
-        record_audit(session, user, action, "mfa_credential", entity_id)
+        audit_recorder(session, user, action, "mfa_credential", entity_id)
         session.commit()
     except RateLimitBackendUnavailable as exc:
         session.rollback()
@@ -84,6 +86,7 @@ def start_enrollment(
     current_password: str,
     now: datetime,
     rate_limiter: AccountMfaRateLimiter,
+    audit_recorder: Callable = record_audit,
 ) -> dict:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
@@ -93,6 +96,7 @@ def start_enrollment(
             session, user, rate_limiter,
             action="mfa.enrollment_authentication_failed",
             entity_id=str(user.id),
+            audit_recorder=audit_recorder,
         )
         raise HTTPException(status_code=401, detail="Current password is incorrect")
 
@@ -144,7 +148,7 @@ def start_enrollment(
             credential.last_used_counter = None
             credential.updated_at = now
 
-    record_audit(session, user, "mfa.enrollment_started", "mfa_credential", user.id)
+    audit_recorder(session, user, "mfa.enrollment_started", "mfa_credential", user.id)
     try:
         session.commit()
     except IntegrityError as exc:
@@ -166,6 +170,7 @@ def confirm_enrollment(
     code: str,
     now: datetime,
     rate_limiter: AccountMfaRateLimiter,
+    audit_recorder: Callable = record_audit,
 ) -> dict:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
@@ -203,6 +208,7 @@ def confirm_enrollment(
             session, user, rate_limiter,
             action="mfa.enrollment_confirmation_failed",
             entity_id=str(user.id),
+            audit_recorder=audit_recorder,
         )
         raise HTTPException(status_code=401, detail="Invalid authenticator code or expired enrollment")
 
@@ -226,8 +232,8 @@ def confirm_enrollment(
             )
             .values(revoked_at=now)
         )
-        record_audit(session, user, "mfa.enabled", "mfa_credential", user.id)
-        record_audit(
+        audit_recorder(session, user, "mfa.enabled", "mfa_credential", user.id)
+        audit_recorder(
             session,
             user,
             "mfa.sessions_revoked_on_enable",
@@ -283,6 +289,7 @@ def disable_mfa(
     code: str,
     now: datetime,
     rate_limiter: AccountMfaRateLimiter,
+    audit_recorder: Callable = record_audit,
 ) -> dict:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
@@ -292,6 +299,7 @@ def disable_mfa(
             session, user, rate_limiter,
             action="mfa.disable_authentication_failed",
             entity_id=str(user.id),
+            audit_recorder=audit_recorder,
         )
         raise HTTPException(status_code=401, detail="Current password is incorrect")
 
@@ -333,6 +341,7 @@ def disable_mfa(
             session, user, rate_limiter,
             action="mfa.disable_proof_failed",
             entity_id=str(user.id),
+            audit_recorder=audit_recorder,
         )
         raise HTTPException(status_code=401, detail="Invalid authenticator or recovery code")
 
@@ -355,8 +364,8 @@ def disable_mfa(
         )
         .values(revoked_at=now)
     )
-    record_audit(session, user, "mfa.disabled", "mfa_credential", user.id)
-    record_audit(
+    audit_recorder(session, user, "mfa.disabled", "mfa_credential", user.id)
+    audit_recorder(
         session,
         user,
         "mfa.sessions_revoked_on_disable",
@@ -376,6 +385,7 @@ def regenerate_recovery_codes(
     code: str,
     now: datetime,
     rate_limiter: AccountMfaRateLimiter,
+    audit_recorder: Callable = record_audit,
 ) -> dict:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
@@ -385,6 +395,7 @@ def regenerate_recovery_codes(
             session, user, rate_limiter,
             action="mfa.recovery_regeneration_authentication_failed",
             entity_id=str(user.id),
+            audit_recorder=audit_recorder,
         )
         raise HTTPException(status_code=401, detail="Current password is incorrect")
 
@@ -423,6 +434,7 @@ def regenerate_recovery_codes(
             session, user, rate_limiter,
             action="mfa.recovery_regeneration_proof_failed",
             entity_id=str(user.id),
+            audit_recorder=audit_recorder,
         )
         raise HTTPException(status_code=401, detail="Invalid authenticator code")
 
@@ -443,8 +455,8 @@ def regenerate_recovery_codes(
             )
             .values(revoked_at=now)
         )
-        record_audit(session, user, "mfa.recovery_codes_regenerated", "mfa_credential", user.id)
-        record_audit(
+        audit_recorder(session, user, "mfa.recovery_codes_regenerated", "mfa_credential", user.id)
+        audit_recorder(
             session,
             user,
             "mfa.sessions_revoked_on_recovery_regeneration",
