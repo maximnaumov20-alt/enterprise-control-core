@@ -35,7 +35,7 @@ Exact-head results:
 - [Security Scan #779](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105364): success on the exact head.
 - [ZAP Baseline #60](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105386): success on the exact head. The scan completed; its attached reports still need finding-level review.
 
-ZAP remains unauthenticated, passive and report-only. Its current run reported 0 FAIL for both targets; Swagger UI still has a `style-src unsafe-inline` warning. See [DAST coverage and limitations](SECURITY-TESTING.md).
+ZAP remains unauthenticated, passive and report-only. The latest exact-head run completed successfully, but its attached reports have not yet been reviewed finding-by-finding. Do not infer that the scan found no issues from workflow success alone. See [DAST coverage and limitations](SECURITY-TESTING.md).
 
 Both PRs remain open and unmerged. PR #223's latest exact-head results above apply only to its branch. Do not treat its changes as part of main until merged.
 
