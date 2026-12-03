@@ -27,7 +27,7 @@ def create_auth_session_router(
     session_dependency: Callable,
     current_user_dependency: Callable,
     password_hasher: object,
-    audit_recorder: Callable,
+    audit_recorder_provider: Callable[[], Callable],
 ) -> APIRouter:
     router = APIRouter()
 
@@ -43,7 +43,7 @@ def create_auth_session_router(
             user.password_hash = password_hasher.hash(payload.new_password)
             user.token_version += 1
             revoke_active_auth_sessions(session, user)
-            audit_recorder(session, user, "user.password_changed", "user", user.id)
+            audit_recorder_provider()(session, user, "user.password_changed", "user", user.id)
             session.commit()
         except IntegrityError:
             session.rollback()
@@ -87,7 +87,7 @@ def create_auth_session_router(
         if auth_session.revoked_at is None:
             auth_session.revoked_at = datetime.now(timezone.utc)
             try:
-                audit_recorder(
+                audit_recorder_provider()(
                     session, user, "auth_session.revoked", "auth_session", auth_session.id
                 )
                 session.commit()
@@ -123,7 +123,7 @@ def create_auth_session_router(
             entity_type = "auth_session"
             entity_id = session_id
         try:
-            audit_recorder(session, user, action, entity_type, entity_id)
+            audit_recorder_provider()(session, user, action, entity_type, entity_id)
             session.commit()
         except IntegrityError:
             session.rollback()
@@ -149,7 +149,7 @@ def create_auth_session_router(
             AuthSession.revoked_at.is_(None),
         ).update({AuthSession.revoked_at: now}, synchronize_session=False)
         try:
-            audit_recorder(session, user, "user.logged_out_all", "user", user.id)
+            audit_recorder_provider()(session, user, "user.logged_out_all", "user", user.id)
             session.commit()
         except IntegrityError:
             session.rollback()

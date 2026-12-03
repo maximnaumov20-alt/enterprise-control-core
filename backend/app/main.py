@@ -300,7 +300,7 @@ app.include_router(
         session_dependency=get_session,
         current_user_dependency=get_current_user,
         password_hasher=password_hash,
-        audit_recorder=record_audit,
+        audit_recorder_provider=lambda: record_audit,
     )
 )
 
