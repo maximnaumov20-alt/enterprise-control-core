@@ -17,7 +17,6 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Respo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from pwdlib import PasswordHash
 from redis import Redis
 from app.auth_rate_limiter import LoginRateLimiter
 from app.system_routes import create_system_router
@@ -25,6 +24,7 @@ from app.mfa_routes import create_mfa_router
 from app.auth_session_routes import create_auth_session_router, revoke_active_auth_sessions
 from app.domain import AssetStatus, UserRole, MaintenancePriority, MaintenanceStatus, SoftwareLicenseType, SoftwareLicenseStatus
 from app.mfa_rate_limiter import AccountMfaRateLimiter
+from app.passwords import password_hash
 from app.audit_chain import GENESIS_HASH, canonical_event_payload, compute_event_hash
 from sqlalchemy import (
     BigInteger, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint,
@@ -85,7 +85,6 @@ mfa_account_rate_limiter = AccountMfaRateLimiter(
     require_shared_store=MFA_RATE_LIMIT_REQUIRE_REDIS,
 )
 
-password_hash = PasswordHash.recommended()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 
 
