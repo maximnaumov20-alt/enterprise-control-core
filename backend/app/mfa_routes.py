@@ -22,6 +22,8 @@ def create_mfa_router(
     current_user_dependency: Callable,
     rate_limiter_provider: Callable[[], AccountMfaRateLimiter],
     audit_recorder_provider: Callable,
+    token_issuer_provider: Callable,
+    token_lifetime_provider: Callable,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -43,6 +45,8 @@ def create_mfa_router(
             now=datetime.now(timezone.utc),
             rate_limiter=rate_limiter_provider(),
             audit_recorder=audit_recorder_provider(),
+            token_issuer=token_issuer_provider(),
+            token_lifetime_minutes=token_lifetime_provider(),
         )
 
     @router.get("/api/v1/auth/mfa/status", tags=["authentication", "mfa"])

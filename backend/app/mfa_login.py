@@ -12,7 +12,6 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.main import ACCESS_TOKEN_MINUTES, create_access_token
 from app.audit_service import record_audit
 from app.models import AuthSession, MfaCredential, MfaLoginChallenge, User
 from app.mfa import verify_totp
@@ -63,6 +62,8 @@ def verify_login_challenge(
     now: datetime,
     rate_limiter: AccountMfaRateLimiter,
     audit_recorder: Callable = record_audit,
+    token_issuer: Callable[[User, str], str],
+    token_lifetime_minutes: int,
 ):
     """Consume one valid TOTP/recovery proof and issue a session in one transaction."""
     if now.tzinfo is None or now.utcoffset() is None:
@@ -214,7 +215,7 @@ def verify_login_challenge(
         token_version=user.token_version,
         created_at=now,
         last_seen_at=now,
-        expires_at=now + timedelta(minutes=ACCESS_TOKEN_MINUTES),
+        expires_at=now + timedelta(minutes=token_lifetime_minutes),
     )
     session.add(auth_session)
     audit_recorder(
@@ -229,9 +230,9 @@ def verify_login_challenge(
         ) from exc
 
     return {
-        "access_token": create_access_token(user, auth_session.id),
+        "access_token": token_issuer(user, auth_session.id),
         "token_type": "bearer",
-        "expires_in": ACCESS_TOKEN_MINUTES * 60,
+        "expires_in": token_lifetime_minutes * 60,
         "mfa_required": False,
         "challenge_token": None,
         "challenge_expires_in": None,

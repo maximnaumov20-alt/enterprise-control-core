@@ -222,6 +222,8 @@ app.include_router(
         current_user_dependency=get_current_user,
         rate_limiter_provider=lambda: mfa_account_rate_limiter,
         audit_recorder_provider=lambda: record_audit,
+        token_issuer_provider=lambda: create_access_token,
+        token_lifetime_provider=lambda: ACCESS_TOKEN_MINUTES,
     )
 )
 
