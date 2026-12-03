@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.models import User
+from app.mfa_rate_limiter import AccountMfaRateLimiter
 from app.schemas import (
     MfaChallengeVerify,
     MfaDisable,
@@ -19,8 +20,7 @@ def create_mfa_router(
     *,
     session_dependency: Callable,
     current_user_dependency: Callable,
-    rate_limiter: object,
-    access_token_minutes: int,
+    rate_limiter_provider: Callable[[], AccountMfaRateLimiter],
 ) -> APIRouter:
     router = APIRouter()
 
@@ -40,7 +40,7 @@ def create_mfa_router(
             challenge_token=payload.challenge_token,
             presented_code=payload.code,
             now=datetime.now(timezone.utc),
-            rate_limiter=rate_limiter,
+            rate_limiter=rate_limiter_provider(),
         )
 
     @router.get("/api/v1/auth/mfa/status", tags=["authentication", "mfa"])
@@ -65,7 +65,7 @@ def create_mfa_router(
             user=user,
             current_password=payload.current_password,
             now=datetime.now(timezone.utc),
-            rate_limiter=rate_limiter,
+            rate_limiter=rate_limiter_provider(),
         )
 
     @router.post("/api/v1/auth/mfa/enrollment/confirm", tags=["authentication", "mfa"])
@@ -81,7 +81,7 @@ def create_mfa_router(
             user=user,
             code=payload.code,
             now=datetime.now(timezone.utc),
-            rate_limiter=rate_limiter,
+            rate_limiter=rate_limiter_provider(),
         )
 
     @router.post("/api/v1/auth/mfa/disable", tags=["authentication", "mfa"])
@@ -98,7 +98,7 @@ def create_mfa_router(
             current_password=payload.current_password,
             code=payload.code,
             now=datetime.now(timezone.utc),
-            rate_limiter=rate_limiter,
+            rate_limiter=rate_limiter_provider(),
         )
 
     @router.post(
@@ -118,7 +118,7 @@ def create_mfa_router(
             current_password=payload.current_password,
             code=payload.code,
             now=datetime.now(timezone.utc),
-            rate_limiter=rate_limiter,
+            rate_limiter=rate_limiter_provider(),
         )
 
     return router

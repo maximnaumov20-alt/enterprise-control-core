@@ -289,8 +289,7 @@ app.include_router(
     create_mfa_router(
         session_dependency=get_session,
         current_user_dependency=get_current_user,
-        rate_limiter=mfa_account_rate_limiter,
-        access_token_minutes=ACCESS_TOKEN_MINUTES,
+        rate_limiter_provider=lambda: mfa_account_rate_limiter,
     )
 )
 
