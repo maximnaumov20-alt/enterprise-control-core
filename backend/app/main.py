@@ -266,6 +266,12 @@ def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
     session: SessionDep,
 ):
+    # Readiness checks are not a substitute for enforcing this invariant at the
+    # authentication boundary: never fall back to per-process throttling when
+    # shared Redis is required by the deployment configuration.
+    if AUTH_RATE_LIMIT_REQUIRE_REDIS and redis_client is None:
+        raise HTTPException(status_code=503, detail="Authentication temporarily unavailable")
+
     # X-Real-IP is set by the private Nginx gateway, which overwrites client input.
     client_ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
     try:
