@@ -21,6 +21,7 @@ from pwdlib import PasswordHash
 from redis import Redis
 from app.auth_rate_limiter import LoginRateLimiter
 from app.system_routes import create_system_router
+from app.mfa_routes import create_mfa_router
 from app.domain import AssetStatus, UserRole, MaintenancePriority, MaintenanceStatus, SoftwareLicenseType, SoftwareLicenseStatus
 from app.mfa_rate_limiter import AccountMfaRateLimiter
 from app.audit_chain import GENESIS_HASH, canonical_event_payload, compute_event_hash
@@ -100,8 +101,7 @@ from app.schemas import (
     MaintenanceRequestCreate, MaintenanceRequestUpdate, MaintenanceRequestRead,
     SoftwareLicenseCreate, SoftwareLicenseUpdate, SoftwareLicenseRead,
     PasswordChange, UserCreate, UserUpdate, UserRead, TokenRead,
-    MfaChallengeVerify, MfaEnrollmentStart, MfaEnrollmentConfirm,
-    MfaDisable, MfaRecoveryRegenerate, AuthSessionRead, CurrentUserRead,
+    AuthSessionRead, CurrentUserRead,
 )
 
 def get_session():
@@ -285,6 +285,14 @@ app.include_router(
         mfa_rate_limit_require_redis=lambda: MFA_RATE_LIMIT_REQUIRE_REDIS,
     )
 )
+app.include_router(
+    create_mfa_router(
+        session_dependency=get_session,
+        current_user_dependency=get_current_user,
+        rate_limiter=mfa_account_rate_limiter,
+        access_token_minutes=ACCESS_TOKEN_MINUTES,
+    )
+)
 
 
 allowed_origins = [
@@ -430,103 +438,6 @@ def login(
     return TokenRead(
         access_token=create_access_token(user, auth_session.id),
         expires_in=ACCESS_TOKEN_MINUTES * 60,
-    )
-
-
-@app.post(
-    "/api/v1/auth/mfa/challenge/verify",
-    response_model=TokenRead,
-    tags=["authentication"],
-)
-def verify_mfa_login_challenge(
-    payload: MfaChallengeVerify,
-    session: SessionDep,
-):
-    from app.mfa_login import verify_login_challenge
-
-    return verify_login_challenge(
-        session,
-        challenge_token=payload.challenge_token,
-        presented_code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.get("/api/v1/auth/mfa/status", tags=["authentication", "mfa"])
-def get_mfa_status(session: SessionDep, user: CurrentUser):
-    from app.mfa_enrollment import get_mfa_status as read_mfa_status
-
-    return read_mfa_status(session, user=user)
-
-
-@app.post("/api/v1/auth/mfa/enrollment", tags=["authentication", "mfa"])
-def start_mfa_enrollment(
-    payload: MfaEnrollmentStart,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import start_enrollment
-
-    return start_enrollment(
-        session,
-        user=user,
-        current_password=payload.current_password,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.post("/api/v1/auth/mfa/enrollment/confirm", tags=["authentication", "mfa"])
-def confirm_mfa_enrollment(
-    payload: MfaEnrollmentConfirm,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import confirm_enrollment
-
-    return confirm_enrollment(
-        session,
-        user=user,
-        code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.post("/api/v1/auth/mfa/disable", tags=["authentication", "mfa"])
-def disable_mfa(
-    payload: MfaDisable,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import disable_mfa as disable_mfa_factor
-
-    return disable_mfa_factor(
-        session,
-        user=user,
-        current_password=payload.current_password,
-        code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
-    )
-
-
-@app.post("/api/v1/auth/mfa/recovery-codes/regenerate", tags=["authentication", "mfa"])
-def regenerate_mfa_recovery_codes(
-    payload: MfaRecoveryRegenerate,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    from app.mfa_enrollment import regenerate_recovery_codes
-
-    return regenerate_recovery_codes(
-        session,
-        user=user,
-        current_password=payload.current_password,
-        code=payload.code,
-        now=datetime.now(timezone.utc),
-        rate_limiter=mfa_account_rate_limiter,
     )
 
 
