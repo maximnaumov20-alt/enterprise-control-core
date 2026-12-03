@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.main import MfaCredential
+from app.models import MfaCredential
 from app.mfa import MAX_COUNTER
 
 

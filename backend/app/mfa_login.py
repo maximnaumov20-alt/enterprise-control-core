@@ -11,15 +11,8 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.main import (
-    ACCESS_TOKEN_MINUTES,
-    AuthSession,
-    MfaCredential,
-    MfaLoginChallenge,
-    User,
-    create_access_token,
-    record_audit,
-)
+from app.main import ACCESS_TOKEN_MINUTES, create_access_token, record_audit
+from app.models import AuthSession, MfaCredential, MfaLoginChallenge, User
 from app.mfa import verify_totp
 from app.mfa_challenge_store import consume_login_challenge, record_challenge_failure
 from app.mfa_crypto import MFAEncryptionKeyring, decrypt_totp_secret

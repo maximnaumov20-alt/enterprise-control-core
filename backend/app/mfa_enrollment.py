@@ -8,14 +8,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.main import (
-    AuthSession,
-    MfaCredential,
-    MfaRecoveryCode,
-    User,
-    password_hash,
-    record_audit,
-)
+from app.main import password_hash, record_audit
+from app.models import AuthSession, MfaCredential, MfaRecoveryCode, User
 from app.mfa import generate_totp_secret, provisioning_uri, verify_totp
 from app.mfa_challenge_store import consume_recovery_code
 from app.mfa_crypto import MFAEncryptionKeyring, decrypt_totp_secret, encrypt_totp_secret
