@@ -17,18 +17,13 @@ The GitHub Action is pinned to commit `de8ad967d3548d44ef623df22cf95c3b0baf8b25`
 
 ### Latest exact-head result
 
-PR #223 head `5c8e361d57d1306107f30574c71e6880b746a14a`:
+PR #223 head `1da9f106bff657eee4ee51df0a1cbcb0d0a1f3eb`:
 
-- [ECC CI #46904147254](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46904147254): success.
-- [Security Scan #46904147234](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46904147234): success.
-- [ZAP Baseline #46904147306](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/46904147306): success.
+- [ECC CI #968](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105868): success.
+- [Security Scan #779](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105364): success.
+- [ZAP Baseline #60](https://github.com/maximnaumov20-alt/enterprise-control-core/actions/runs/47035105386): success.
 
-The ZAP run completed both passive targets and uploaded its report artifacts. The preceding exact-head ZAP scan on `f40613997b79fc9b980af3f113b0fa59a2399379` reported:
-
-- Frontend: 0 FAIL, 2 warning types, 66 PASS (cacheability and modern web application detection).
-- Swagger UI: 0 FAIL, 4 warning types, 64 PASS (cacheability, `style-src 'unsafe-inline'`, timestamp disclosure in bundled Swagger UI JavaScript, and modern web application detection).
-
-The latest run confirms successful scan completion, not the absence of warnings. Inspect its attached artifacts before changing the finding inventory.
+The current ZAP run completed both passive targets. Its completion is confirmed, but its current attached report artifacts have not yet been reviewed finding-by-finding. Do not carry warning counts from earlier commits forward as current findings.
 
 ### Initial rollout policy
 
