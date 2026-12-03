@@ -552,6 +552,21 @@ def test_unknown_username_does_not_create_tenant_audit_event(client: TestClient)
         )) is None
 
 
+def test_login_fails_closed_when_required_redis_is_not_configured(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main, "AUTH_RATE_LIMIT_REQUIRE_REDIS", True)
+    monkeypatch.setattr(main, "redis_client", None)
+
+    response = client.post(
+        "/api/v1/auth/token",
+        data={"username": "admin.a@example.com", "password": "test-password-admin-123"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Authentication temporarily unavailable"
+
+
 def test_login_rate_limit_returns_429_after_ten_attempts(client: TestClient) -> None:
     for attempt in range(10):
         response = client.post(
