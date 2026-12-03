@@ -22,6 +22,7 @@ from redis import Redis
 from app.auth_rate_limiter import LoginRateLimiter
 from app.system_routes import create_system_router
 from app.mfa_routes import create_mfa_router
+from app.auth_session_routes import create_auth_session_router, revoke_active_auth_sessions
 from app.domain import AssetStatus, UserRole, MaintenancePriority, MaintenanceStatus, SoftwareLicenseType, SoftwareLicenseStatus
 from app.mfa_rate_limiter import AccountMfaRateLimiter
 from app.audit_chain import GENESIS_HASH, canonical_event_payload, compute_event_hash
@@ -294,6 +295,15 @@ app.include_router(
 )
 
 
+app.include_router(
+    create_auth_session_router(
+        session_dependency=get_session,
+        current_user_dependency=get_current_user,
+        password_hasher=password_hash,
+        audit_recorder=record_audit,
+    )
+)
+
 allowed_origins = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
@@ -437,133 +447,6 @@ def login(
     return TokenRead(
         access_token=create_access_token(user, auth_session.id),
         expires_in=ACCESS_TOKEN_MINUTES * 60,
-    )
-
-
-def revoke_active_auth_sessions(session: Session, user: User, now: datetime | None = None) -> int:
-    """Mark every active persisted session for this tenant-scoped user as revoked."""
-    revoked_at = now or datetime.now(timezone.utc)
-    return session.query(AuthSession).filter(
-        AuthSession.organization_id == user.organization_id,
-        AuthSession.user_id == user.id,
-        AuthSession.revoked_at.is_(None),
-    ).update({AuthSession.revoked_at: revoked_at}, synchronize_session=False)
-
-
-@app.post("/api/v1/auth/change-password", tags=["authentication"])
-def change_password(
-    payload: PasswordChange,
-    session: SessionDep,
-    user: CurrentUser,
-):
-    if not password_hash.verify(payload.current_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="Current password is incorrect")
-    try:
-        user.password_hash = password_hash.hash(payload.new_password)
-        user.token_version += 1
-        revoke_active_auth_sessions(session, user)
-        record_audit(session, user, "user.password_changed", "user", user.id)
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Password change conflicts with current account records",
-        )
-    return {"status": "password_updated"}
-
-
-@app.get("/api/v1/auth/sessions", response_model=list[AuthSessionRead], tags=["authentication"])
-def list_auth_sessions(session: SessionDep, user: CurrentUser):
-    return list(session.scalars(
-        select(AuthSession)
-        .where(
-            AuthSession.user_id == user.id,
-            AuthSession.organization_id == user.organization_id,
-        )
-        .order_by(AuthSession.created_at.desc())
-    ).all())
-
-
-@app.delete("/api/v1/auth/sessions/{session_id}", tags=["authentication"])
-def revoke_auth_session(session_id: str, session: SessionDep, user: CurrentUser):
-    auth_session = session.scalar(select(AuthSession).where(
-        AuthSession.id == session_id,
-        AuthSession.user_id == user.id,
-        AuthSession.organization_id == user.organization_id,
-    ))
-    if auth_session is None:
-        raise HTTPException(status_code=404, detail="Session not found")
-    if auth_session.revoked_at is None:
-        auth_session.revoked_at = datetime.now(timezone.utc)
-        try:
-            record_audit(session, user, "auth_session.revoked", "auth_session", auth_session.id)
-            session.commit()
-        except IntegrityError:
-            session.rollback()
-            raise HTTPException(status_code=409, detail="Session revocation conflicts with current records")
-    return {"status": "revoked"}
-
-
-@app.post("/api/v1/auth/logout", tags=["authentication"])
-def logout(session: SessionDep, user: CurrentUser):
-    """Revoke only the authenticated browser session."""
-    session_id = getattr(user, "current_auth_session_id", None)
-    if session_id is None:
-        # Compatibility for pre-session tokens: invalidate the account's tokens.
-        user.token_version += 1
-        action = "user.logged_out"
-        entity_type = "user"
-        entity_id = user.id
-    else:
-        auth_session = session.get(AuthSession, session_id)
-        if auth_session is None:
-            raise HTTPException(status_code=401, detail="Invalid or expired authentication token")
-        auth_session.revoked_at = datetime.now(timezone.utc)
-        action = "auth_session.logged_out"
-        entity_type = "auth_session"
-        entity_id = session_id
-    try:
-        record_audit(session, user, action, entity_type, entity_id)
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail="Logout conflicts with current account records")
-    return {"status": "logged_out", "revoked_sessions": "current" if session_id else "all"}
-
-
-@app.post("/api/v1/auth/logout-all", tags=["authentication"])
-def logout_all(session: SessionDep, user: CurrentUser):
-    """Revoke every session and invalidate legacy access tokens for the account."""
-    now = datetime.now(timezone.utc)
-    user.token_version += 1
-    session.query(AuthSession).filter(
-        AuthSession.user_id == user.id,
-        AuthSession.organization_id == user.organization_id,
-        AuthSession.revoked_at.is_(None),
-    ).update({AuthSession.revoked_at: now}, synchronize_session=False)
-    try:
-        record_audit(session, user, "user.logged_out_all", "user", user.id)
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail="Logout conflicts with current account records")
-    return {"status": "logged_out", "revoked_sessions": "all"}
-
-
-@app.get("/api/v1/auth/me", response_model=CurrentUserRead, tags=["authentication"])
-def get_me(user: CurrentUser, session: SessionDep):
-    organization = session.get(Organization, user.organization_id)
-    return CurrentUserRead(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role,
-        is_active=user.is_active,
-        organization_id=user.organization_id,
-        created_at=user.created_at,
-        version=user.version,
-        organization_name=organization.name if organization else "",
     )
 
 
