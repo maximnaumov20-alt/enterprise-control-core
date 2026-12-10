@@ -472,6 +472,15 @@ def test_mfa_disable_http_request_rolls_back_when_audit_write_fails(
     initial_counter = credential.last_used_counter
     initial_token_version = user.token_version
     initial_audit_ids = set(session.scalars(select(AuditEvent.id)).all())
+    initial_codes = {
+        row.id: row.code_hash
+        for row in session.scalars(
+            select(MfaRecoveryCode).where(
+                MfaRecoveryCode.organization_id == user.organization_id,
+                MfaRecoveryCode.user_id == user.id,
+            )
+        ).all()
+    }
     # Release the StaticPool connection before TestClient opens the request session.
     session.commit()
 
@@ -535,7 +544,8 @@ def test_mfa_disable_http_request_rolls_back_when_audit_write_fails(
         assert verified_auth_session.revoked_at is None
         assert verified_credential is not None
         assert verified_credential.last_used_counter == initial_counter
-        assert len(recovery_codes) == 10
+        restored_codes = {row.id: row.code_hash for row in recovery_codes}
+        assert restored_codes == initial_codes
         assert all(item.consumed_at is None for item in recovery_codes)
         assert set(
             verification_session.scalars(select(AuditEvent.id)).all()
